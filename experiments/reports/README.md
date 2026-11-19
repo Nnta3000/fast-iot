@@ -19,6 +19,7 @@ table, it is not current.
 | `GLOSSARY.md` | the vocabulary: `EOT`, `relaxed iOT`, `exact iOT`, `F`, `S`, `B`, `rel`, `rel_eps`, `δ`, `Ψ` |
 | `../notes/` | ideas and plans that are **not** results: the applications note, the levers plan. Nothing there may be cited as a number |
 | `INVENTORY.md` | housekeeping view: file counts, records, remaining fixes |
+| `../README.md` | the **study ↔ report map**: which study directory a report belongs to, and where a study's canonical report lives |
 
 ## 2. The reports
 
@@ -46,6 +47,11 @@ status and the "which verdict wins" order.
 `current/eot/README.md` §1 row 5).
 
 ### 2.2 Real data — T1/T2 pairs (`current/`)
+
+Four studies are their **own canonical report** and are not duplicated here:
+`studies/real/t1t2/metric_learning/README.md`, `studies/real/t1t2/entropic_metric/README.md`,
+`studies/related/inverse_cost_recovery/README.md`, `studies/related/nyc_taxi/README.md`. The study
+and report rows below cover the studies whose results live in this folder.
 
 | report | data | question | state | record |
 | --- | --- | --- | --- | --- |

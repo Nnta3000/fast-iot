@@ -1,5 +1,8 @@
 # inverse_cost_recovery — Ma et al.'s discrete cost-recovery benchmark, estimated with the relaxed arm
 
+**Status: CURRENT — canonical study report.** The citable numbers for this study live in this file;
+its records are in `out/related_cost_recovery_*/`.
+
 **Question.** Ma, Sun, Ye, Zha & Zhou (2021, §5.1) generate an entropic plan from a known cost and score the
 inferred cost by its relative Frobenius error. What error does this repository's **relaxed** (regret) master reach
 on the same generated data, and how does it move with the entropy weight?

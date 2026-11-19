@@ -3,6 +3,17 @@
 Newest first. One line per change. This file records **organisational** changes; scientific
 corrections live inside the report they correct.
 
+## 2026-11-19 (later) — one local README per study
+
+Every leaf study directory now has a `README.md` that owns the **local** material: status, question,
+entry points, run command, output/record path, and a link to the citable report. New:
+`studies/real/synthrad/`, `studies/real/t1t2/{geometry,pool,nmi,entropic_vs_relaxed}/`,
+`studies/synthetic/methods/`, `benchmarks/`, `harness/`. The study ↔ report map (including the
+report-only NSR/E5 lines and the four studies that are their own canonical report) is now in
+`iot_experiments/README.md`; `reports/README.md` §1 points at it. FAUST's study README was reduced
+to the driver map + local memory/harness notes; its measurements live only in the reports. No
+report or record was moved.
+
 ## 2026-11-19 — documentation consistency pass
 
 A full read-only audit of the inverse-OT Markdown (excluding `legacy/`) found the claim layer, not

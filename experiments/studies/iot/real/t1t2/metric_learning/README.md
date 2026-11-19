@@ -1,5 +1,9 @@
 # metric_learning — does relaxed iOT beat ordinary metric learning?
 
+**Status: CURRENT — canonical study report.** The citable numbers for this study live in this file
+(and in F2); the global index points here. The study's local entry points are `run.py` and the
+`eot_*.py` drivers listed in `reports/EXPERIMENTS.md` §5.
+
 **Solver:** all learned-cost fits use `harness/solver.fit_full_lp` (dense LP over all `m*m` edges,
 CuPDLPx). At `m <= 300` the dense LP and the constraint-generation loop solve the same problem (the K=32
 equivalence check passed), so these tables are valid for that range.

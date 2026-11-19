@@ -17,6 +17,7 @@ Experiments answer two different kinds of question, and the directories say whic
 | **`studies/ot/`** | **generated point clouds** | HELLO-OT component cost: scan, inner solver, CuPDLPx master |
 | **`studies/flow_matching/`** | toy generative data | does an exact/global coupling beat minibatch OT at equal steps? |
 | **`studies/flow_matching_headroom/`** | toys + CIFAR-10 | is there headroom beyond W2 OT for a model-aligned / teacher coupling? |
+| **`studies/flow_matching_cost_learning/`** | toy generative data | does a learned cost beat fixed L2 on a soft-target / anchor objective? |
 | `benchmarks/` | frozen instances | cross-method comparison under a fixed protocol |
 | `harness/` | — | shared machinery: config, preprocessing, splits, records, metrics, gates |
 
@@ -37,9 +38,10 @@ experiments/
 │   ├── ot/                      hello_scan_benchmark, hello_solver_benchmark,
 │   │                            cupdlpx_master_benchmark
 │   ├── flow_matching/           v1/v2 coupling-pool study (toys)
-│   └── flow_matching_headroom/  headroom beyond W2 OT: toys + CIFAR server script
+│   ├── flow_matching_headroom/  headroom beyond W2 OT: toys + CIFAR server script
+│   └── flow_matching_cost_learning/  learned cost on toys (soft-target / anchor arms)
 ├── benchmarks/                  frozen cross-method contract (PROTOCOL.md)
-├── theory/                      HierarchicalIOT.typ
+├── theory/                      CONVERGENCE_PROOF.typ, HierarchicalIOT.typ
 ├── reports/                     citable results; reports/README.md is the index
 ├── out/                         ALL run output (git-ignored) — studies write experiments/out/<study>/
 └── legacy/                      retired: the frozen core/ tree, gpu_bench/, external/  (git-ignored)
@@ -49,7 +51,11 @@ experiments/
 always know where to look. Each run also writes its own `run.log` (timestamped, per-step elapsed)
 next to its `records.json` — a long job that is launched with plain `python -u` still leaves a record.
 
-## What each study answers
+## Study ↔ report map
+
+Every leaf study directory has a local `README.md` with the question, entry points and run command.
+**Citable numbers live in the reports**, not in the study READMEs (except where a README is marked
+"canonical report"). A report may cover more than one study; the mapping is explicit here.
 
 ### `studies/iot/real/`
 
@@ -58,18 +64,29 @@ next to its `records.json` — a long job that is launched with plain `python -u
 | `t1t2/geometry` | which post-PCA transform makes retrieval work (G0–G3)? | `current/REAL_PAIRS_REPORT.md` |
 | `t1t2/pool` | which of the selected pairs can be trusted (precision at coverage)? | `current/REAL_PAIRS_REPORT.md` |
 | `t1t2/nmi` | NMI + Hungarian vs cosine + OT vs the learned cost | `current/NMI_PAIRING_REPORT.md` |
-| `t1t2/metric_learning` | InfoNCE / Sinkhorn-InfoNCE / CCA / residual vs relaxed iOT | `studies/iot/real/t1t2/metric_learning/README.md` |
+| `t1t2/metric_learning` | InfoNCE / Sinkhorn-InfoNCE / CCA / residual vs relaxed iOT | its `README.md` (canonical) + F2 |
+| `t1t2/sanity` | do the five sanity hypotheses hold? | `current/SANITY_CHECKS_REPORT.md` |
+| `t1t2/entropic_metric` | does the entropic master learn useful T1/T2 weights? | its `README.md` (canonical, exploratory) |
+| `t1t2/entropic_vs_relaxed` | can the entropic arm be dropped for T1/T2? | none — partial, stopped |
+| `synthrad` | does iOT recover the true `(patient, z)` pair? | `current/synthrad_recovery.md`, `current/synthrad_plan_v2.md`, `current/hierarchy_warm_start.md` |
+| `faust` | does a learned θ transfer to unseen subjects? | `current/FAUST_PRELIMINARY_REPORT.md`, `current/FAUST_CORRESPONDENCE_REPORT.md`, `current/PAIRING_GATE_REPORT.md` |
+| `nyc_taxi` | does the relaxed formulation generalise across time windows? | its `README.md` (study report) |
 
 ### `studies/iot/synthetic/`
 
 | study | question | report |
 |---|---|---|
-| `iot/synthetic/scaling` | where does the solve exceed 2 s in `(m, n, K)`? | `superseded/SCALING_REPORT.md` |
-| `iot/synthetic/marginals` | uniform vs Gaussian / GMM marginals: structure and cost | `superseded/MARGINAL_REPORT.md` |
-| `iot/synthetic/families` | diagonal / quadratic / low-rank (+ tiny-`n` PSD) | `superseded/FAMILY_REPORT.md` |
-| `iot/synthetic/multi_observation_sparse` | one shared cost from many sparse plans, memory-linear | `notes/MULTI_OBSERVATION_SPARSE_REPORT.md` |
-| `iot/synthetic/planted_shared_theta` | shared-cost recovery with a planted same-zone/offset control | `reports/current/` |
-| `iot/synthetic/inverse_cost_recovery` | relaxed arm on Ma et al.'s cost-recovery benchmark | `reports/current/` |
+| `scaling` | where does the solve exceed 2 s in `(m, n, K)`? | `superseded/SCALING_REPORT.md` |
+| `marginals` | uniform vs Gaussian / GMM marginals: structure and cost | `superseded/MARGINAL_REPORT.md` |
+| `families` | diagonal / quadratic / low-rank (+ tiny-`n` PSD) | `superseded/FAMILY_REPORT.md` |
+| `multi_observation_sparse` | one shared cost from many sparse plans, memory-linear | `notes/MULTI_OBSERVATION_SPARSE_REPORT.md` |
+| `planted_shared_theta` | shared-cost recovery with a planted same-zone/offset control | `reports/current/` |
+| `inverse_cost_recovery` | relaxed arm on Ma et al.'s cost-recovery benchmark | `reports/current/` |
+| `methods` | the e0–e3 reference questions from `AGENTS.md` §5 | none (reference/toolbox) |
+
+The scaling, marginals and families studies are driven by `harness/lib/` generators (`planting`,
+`marginals`, `families`) and `harness/lib/runner.py`; every record carries a full `RunSpec`, so
+results from different studies merge and cite directly.
 
 ### `studies/ot/`
 
@@ -81,11 +98,35 @@ next to its `records.json` — a long job that is launched with plain `python -u
 
 ### `studies/flow_matching/`
 
-Reserved for the flow-matching coupling study; no run exists yet, so no number may be cited.
+The v1/v2 coupling-pool study on toys. Records are in `out/records/flow_matching_coupling_v1/`
+and `out/records/flow_matching_coupling_v2/`; there is no citable report yet, so no number may be
+cited from this study.
 
-These three are driven by `harness/lib/` generators (`planting`, `marginals`, `families`) and
-`harness/lib/runner.py`; every record carries a full `RunSpec`, so results from different studies
-merge and cite directly.
+### `studies/flow_matching_headroom/`
+
+Headroom beyond W2 OT: toys + CIFAR-10. The protocol and the Level 0 gate are in the study
+`README.md` and `LEVEL0_GATE_REPORT.md`; the Section 4 exploratory report is
+`LEVEL0_SECTION4_REPORT.md`. Records are in `out/flow_matching_headroom/` (git-ignored).
+
+### `studies/flow_matching_cost_learning/`
+
+Learned cost on toys. The study `README.md`, `RESULTS.md`, `RESULTS_ANCHOR.md` and
+`RESULTS_ANCHOR_STUDENT.md` are the reports; records are in `out/flow_matching_cost_learning/`
+(git-ignored).
+
+### `benchmarks/`
+
+Frozen cross-method instances. `benchmarks/PROTOCOL.md` is the contract; GPU runs are in
+`current/SERVER_TESTS_REPORT.md`; records are in `benchmarks/out/` (git-ignored).
+
+Two report-only lines have no study directory:
+
+| report | why |
+| --- | --- |
+| `reports/current/NSR_ARM_REPORT.md` | the NSR/NICP vehicle was abandoned; release/server access is the blocker |
+| `reports/current/E5_SCOPE.md` | scope only, never run |
+
+Status vocabulary is defined in `reports/GLOSSARY.md`; the reports index is `reports/README.md`.
 
 ## Running
 

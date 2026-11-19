@@ -1,5 +1,9 @@
 # entropic_metric — does the smooth entropic joint master learn useful T1/T2 weights?
 
+**Status: PARTIAL / exploratory — canonical study report.** One draw, small K; the corrections at the
+end of this file are part of the record. The EOT family index is
+`reports/current/eot/README.md`.
+
 **This is not the `iot` arm of `../metric_learning/`.** That arm is the **relaxed regret LP** over `m×m`
 edges with a box ∩ simplex and **no temperature**. This study uses the **entropic** objective on the
 **pure simplex** (no box, no upper bound):

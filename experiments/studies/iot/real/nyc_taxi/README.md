@@ -1,5 +1,8 @@
 # nyc_taxi — does the relaxed formulation generalise across time windows?
 
+**Status: CURRENT — canonical study report.** The citable numbers for this study live in this file;
+its record is `out/related_nyc_taxi_imputation/records.json`.
+
 **Question.** M-IOT (Bao, Li & Sun 2026, §6.3) learns one time-invariant cost from six NYC taxi flow windows. This
 study asks the same thing of **this repository's relaxed (regret) formulation** — exact OT, `θ` on the simplex, no
 entropic regularisation — and measures how much of the answer is the distance imputation rather than the method.
