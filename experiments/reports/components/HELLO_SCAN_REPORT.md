@@ -1,9 +1,14 @@
-# HELLO-OT as the separation oracle — GPU scan, bit-identical and 10–70× faster
+# HELLO-OT as the separation oracle — GPU scan for diagonal features
 
-**Status: CURRENT-but-SCOPED (2026-10-15).** This report covers the GPU scan for
-`DiagonalWeightFeatures` **only**. Under the project framing, the **base cost family is
-`quadratic`**, which has **no GPU scan yet**; this report is therefore the *diagonal* case.
-`scan_backend="hello"` is now the **default**, not an optional non-default backend.
+**Status: CURRENT for diagonal features only (2026-10-15; scope note revised 2026-11-19).**
+This report covers the HELLO-OT GPU scan for `DiagonalWeightFeatures`. It is **not** the whole
+separation backend: the base cost family is `quadratic`, and every non-diagonal family now routes
+to the backend-agnostic `scan_backend="torch"` (`src/iot/backends/generic_scan.py`), which uses the
+`O(m n d)` bilinear embedding when the family has one. `scan_backend="hello"` remains the default
+for diagonal; it is not a NumPy fallback for other families.
+
+The headline applies to the **single scan**: 2.5× at `n=200`, rising to 70× at `n=3200`. The
+whole-loop wall-clock gain is 1.1–1.25× because the master dominates (table in §4).
 
 Original finding (2026-10-09): the optional backend `scan_backend="hello"` in
 `solve_inverse_ot` replaces the NumPy blockwise separation scan with HELLO-OT's torch GPU scan
@@ -66,12 +71,14 @@ improves 1.1–1.25× — bounded now entirely by the CPU master.
   `tests/iot_hello_scan_test.py` asserts bit-identical loop trajectories and candidate sets.
 - **The CPU scan bottleneck is gone.** 10–16× lower oracle time in-loop; the loop is now
   master-bound.
-- **What remains non-GPU:** the HiGHS master and the assembly/prune bookkeeping. Pairing this with
-  the CuPDLPx master (`components/CUPDLPX_MASTER_REPORT.md`) would in principle make the loop fully GPU, but
-  CuPDLPx is currently slower than HiGHS and needs `prune=False`, so the pair is not a win today.
-- **Scope:** only `DiagonalWeightFeatures` maps to the inner-product scan today; other families
-  fall back to NumPy. Low-rank/bilinear/quadratic families can be added with the same identity
-  (their feature tensors are low-rank in the source/target factors).
+- **What remains non-GPU in these measurements:** the master (HiGHS at the time) and the
+  assembly/prune bookkeeping. CuPDLPx is now the production master (`AGENTS.md` §6), so the
+  master-bound wall times in §4 are historical; `current/SERVER_TESTS_REPORT.md` is the current
+  GPU-path record.
+- **Scope:** only `DiagonalWeightFeatures` maps to this HELLO inner-product scan; other families
+  route to the generic torch scan (`src/iot/backends/generic_scan.py`), which is GPU/CPU and
+  linear-memory but not this kernel. The bilinear identity covers diagonal, quadratic, low-rank
+  and bilinear-PSD costs.
 
 ## 6. Reproduce
 
@@ -91,5 +98,5 @@ Tests: `tests/iot_hello_scan_test.py`, `tests/iot_dependency_boundary_test.py`.
 - Single seed, unpinned threads; wall times are machine-relative.
 - The NumPy fallback runs once at termination (authoritative max violation); it is included in the
   reported oracle times and is negligible.
-- HELLO source is read-only; this is an adapter in `src/iot/hello_scan.py` (a documented
+- HELLO source is read-only; this is an adapter in `src/iot/backends/hello_scan.py` (a documented
   `hello_ot` import boundary), not a change to HELLO-OT.

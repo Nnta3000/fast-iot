@@ -230,7 +230,9 @@ criterion was mine and it was wrong.
 4,000. Even κ = 1 would add 4,000 — the same size as `B` itself.
 
 **4. The coordinator's 3–6-round estimate is too optimistic in this regime.** The realistic count
-is 11–14, because the coarse problem's θ is not the fine θ that pins the binding edges.
+is 11–14. The candidate explanation — that the coarse θ is not the fine θ that pins the binding
+edges — is **not separated** from the `|F₀|` growth in this run; it remains a hypothesis, not a
+measured mechanism.
 
 ---
 

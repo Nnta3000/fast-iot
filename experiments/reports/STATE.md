@@ -1,6 +1,7 @@
 # STATE — SynthRAD brain pairing work
 
-**Last updated: 2026-10-28.** This file is the durable state. If context is lost, read this first.
+**Last updated: 2026-11-05** (scope banner; the SynthRAD/T1–T2 numbers below were last verified
+2026-10-28). This file is the durable state. If context is lost, read this first.
 
 > **Scope (2026-11-05).** This file covers the **SynthRAD pairing study and the T1/T2 pool work**. It
 > does **not** cover the EOT (entropic inverse-OT master, formerly "T3") line, which is newer and lives

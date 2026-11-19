@@ -5,10 +5,11 @@
 > project framing (`AGENTS.md`) excludes from the target. For GPU-path scaling see
 > `current/SERVER_TESTS_REPORT.md`.
 
-**Status: CURRENT, empirical.** Study 1. Backing data:
-`../scaling/out/quadratic_gmm.{json,csv}` and `../scaling/out/quadratic_gmm_ksweep.{json,csv}`
-(git-ignored), produced by `../scaling/run.py` (driver) and summarised by
-`../scaling/analyse.py`.
+**Study 1.** Backing data:
+`iot_experiments/studies/synthetic/scaling/out/quadratic_gmm.{json,csv}` and
+`.../quadratic_gmm_ksweep.{json,csv}` (git-ignored), produced by
+`iot_experiments/studies/synthetic/scaling/run.py` and summarised by
+`.../analyse.py`.
 
 ## Config
 - cost family `quadratic`, marginal `gmm`;

@@ -49,11 +49,14 @@ All 15 runs report **`Optimization terminated successfully`** from the optimiser
 
 ## What this establishes
 
-**1. Cost growth.** The optimiser time grows ≈ **28× from n=300 to n=1500** (1.6 s → 17.9 s at
-rel_ε = 0.25), while the dense variable count grows 5.2× and the edge count 26.5×. The cost is
-dominated by evaluation count × per-evaluation cost, and the per-evaluation cost grows **14.5×**
-(3.66 ms → 53 ms) because every evaluation recomputes `Φ_e (96.3 µs per 1000 edges)` against `π φ`
-(168 µs per 1000 edges). At `n = 1500` a single evaluation already touches 1.33 M edges.
+**1. Cost growth.** The optimiser time grows **24.8× from n=300 to n=1500** (1.09 s → 27.15 s at
+rel_ε = 0.25; the first run measured 1.59 → 17.85 s, an 11× ratio), while the dense variable count
+grows 5.2× and the edge count 26.5×. The evaluation count grows only **1.35×** (97 → 131), so the
+growth is in the per-evaluation cost: **30.9×** (1.70 ms → 52.45 ms), not the 14.5× first reported
+from a double-counted timing. The independent edge sweep is a stable **14.2–16.3 µs per 1000
+edges**; the row log-sum-exp (57 %) and plan construction (23 %) dominate an evaluation. At
+`n = 1500` a single evaluation already touches 1.33 M edges. (Corrected in
+`eot_restricted_edges.md`; see the banner at the top of this file.)
 
 **2. Memory grows slowly.** 633 MB → 848 MB, i.e. **215 MB for 719 extra dense variables**
 (≈ 0.30 MB/var including the edge arrays). SLSQP's dense working memory is not the binding constraint

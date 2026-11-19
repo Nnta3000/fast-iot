@@ -2,6 +2,7 @@
 
 **Status: CURRENT (2026-10-22; confidence section revised 2026-10-26).** One question, one protocol. Everything here is measured on the
 real 1000 T1/T2 pairs shipped with the sibling project; no synthetic instances are mixed in.
+**Driver:** retired; see the provenance gap at the end of this report.
 
 **Question.** Given `m` labelled T1↔T2 pairs, does a cost learned by inverse OT recover the true
 partners of the *remaining*, label-hidden pairs better than a fixed cost?
@@ -9,8 +10,9 @@ partners of the *remaining*, label-hidden pairs better than a fixed cost?
 **Answer.** Yes, by a wide margin: **48% recovered at m=100 and 71% at m=300**, against **4–5%** for
 plain squared Euclidean and **16–17%** for a variance heuristic. A pairwise scorer that learns the
 same hypothesis class from the same labels reaches only 18–31%, and does so while fitting its
-training pairs to 88–95%. The margin objective's advantage is that it uses the whole assignment,
-not `m` isolated pairs.
+training pairs to 88–95%. Whether the gain comes from the **assignment** or from the **margin
+objective** is *not* established: §6 records that the pair-arm diagnostics were mis-recorded and
+the two assignment rules returned identical arrays.
 
 ---
 
@@ -150,7 +152,7 @@ resolution ladder shows that 16×16 is not where this problem is hardest.
 | Fitting on a scrambled pairing gives ≤ 2% (below uniform) | **established** |
 | Per-row ranking is hubness-capped; the coupling exceeds it | **established** |
 | A pairwise scorer on the same features is limited by supervision (88–95% train, 18–31% pool) | **established** |
-| No confidence measure identifies reliable rows | **established (negative)** |
+| Margin confidence identifies reliable rows at low coverage (P@25 = 1.000, P@50 = 0.9996); the earlier negative was a scorer bug | **established after the fix (2026-10-26)** |
 | The advantage over the pairwise scorer is the *assignment*, not the objective | **not established** — the pair-arm diagnostics were mis-recorded and the two assignment rules returned identical arrays |
 | Anything about full-resolution or learned-encoder features | **not tested** |
 | Any claim about cross-patient CT↔MRI (the PoC's target) | **not tested** — this is same-subject, same-slice matching |
@@ -173,5 +175,17 @@ resolution ladder shows that 16×16 is not where this problem is hardest.
 `.../metric_baseline/metric_baseline_g16.json` (§4 objectives),
 `.../pair_score/pair_score_g16.json` (§4 pairwise, diagnostics mis-recorded — see §7.1),
 `.../contact_sheet/contact_sheet_top8.png` (§5).
-Drivers: `experiments/core/{pool_emd2,metric_baseline,pair_score,regret_gate_matrix}.py`,
-solver `src/iot/{master_regret,loop_regret}.py`.
+<<<<<<< HEAD:experiments/reports/current/REAL_PAIRS_REPORT.md
+**Provenance gap.** The `pool_emd` JSON and the four drivers
+(`pool_emd2`, `metric_baseline`, `pair_score`, `regret_gate_matrix`) are not in the tree: the report
+predates the `studies/` reorg and the generating JSON was never committed. The numbers are retained
+as a record of what was run, but they are not reproducible from a clone; see
+`reports/README.md` §3. The solver paths are now `src/iot/relaxed/{master_regret,loop_regret}.py`.
+=======
+
+**Provenance gap.** The `pool_emd` JSON and the four drivers
+(`pool_emd2`, `metric_baseline`, `pair_score`, `regret_gate_matrix`) are not in the tree: the report
+predates the `studies/` reorg and the generating JSON was never committed. The numbers are retained
+as a record of what was run, but they are not reproducible from a clone; see
+`reports/README.md` §3. The solver paths are now `src/iot/relaxed/{master_regret,loop_regret}.py`.
+>>>>>>> 9e44cad (docs: reconcile reports with records and remove stale claims):iot_experiments/reports/current/REAL_PAIRS_REPORT.md

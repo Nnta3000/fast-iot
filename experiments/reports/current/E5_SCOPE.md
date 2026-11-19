@@ -1,6 +1,8 @@
 # E5 scope (T1/T2) — pseudo-pair synthesis with the existing N=1 trainer
 
-**Status: scope only. Nothing has been run. Waiting for go-ahead.**
+**Status: SCOPE ONLY — nothing has been run.** Waiting for go-ahead.
+**Driver:** none.
+**Record:** none.
 
 ## What the trainer is (verified read-only, `DPM/mmd_train_new.py`)
 

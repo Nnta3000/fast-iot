@@ -3,6 +3,25 @@
 Newest first. One line per change. This file records **organisational** changes; scientific
 corrections live inside the report they correct.
 
+## 2026-11-19 — documentation consistency pass
+
+A full read-only audit of the inverse-OT Markdown (excluding `legacy/`) found the claim layer, not
+the report bodies, out of date. Fixed: every code/report path in `AGENTS.md` §6/§7.1,
+`benchmarks/PROTOCOL.md`, the three synthetic study READMEs, the FAUST study README, the component
+reproduce commands, and the top-level `iot_experiments/README.md` running instructions (all now
+resolve; no `dpm-inverse-ot` or `benchmark/` singular paths). Removed ordering-induced false claims:
+"no figure has a caption" in `README.md`/`INVENTORY.md`/`EXPERIMENTS.md` (captions exist since
+11-13), `EXPERIMENTS.md` "41 entries in five groups" (55 in seven), `INVENTORY.md`'s "STATE does not
+mention EOT", and the stale FAUST "not built / no held-out evaluation" status. Fixed
+`REAL_PAIRS_REPORT.md`'s confidence contradiction, `eot_scaling_slsqp.md`'s 28× body (24.8×),
+`eot/README.md`'s old timings, the duplicate status in `HELLO_SOLVER_REPORT.md`, the duplicate
+`Driver:` in `eot_restricted_edges.md`, and the "Status: CURRENT" lines under the six HISTORICAL
+banners. Added to `GLOSSARY.md` the `k/K`, `m/n` and `R` disambiguations, and to `README.md` §8 the
+report skeleton and the evidence rule (config | measurement | labelled hypothesis). Marked three
+untested causal sentences as hypotheses (`hierarchy`, `FAUST`, `eot restricted-F`). No experimental
+number was re-run or changed; the only numbers edited are the two that were already retracted in the
+same report's banner.
+
 ## 2026-11-13 (later still) — a tracked test no longer imports an ignored path
 
 `tests/iot_benchmark_test.py` imported `experiments.legacy.scratch.common.build_problem` to check the

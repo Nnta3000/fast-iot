@@ -1,8 +1,8 @@
 # Experiments — the list
 
-A flat list of every experiment this project has attempted on the **inverse-OT side** — 41 entries in
-five groups — in the order they were reached. One line
-each: what question it asks, how it was run, and where the result lives.
+A flat list of every experiment this project has attempted on the **inverse-OT side** — 55 numbered
+entries in seven groups — in the order they were reached. One line each: what question it asks, how
+it was run, and where the result lives.
 
 **Read the `status` column before citing anything.** Several entries are `NOT RUN` or `BLOCKED`;
 those have no numbers and must not be quoted as if they did. For the reports themselves, the
@@ -131,16 +131,20 @@ plan is free, the natural cost fails visibly, and a standard evaluation protocol
 
 ## 8. Figures (`figures/make_figures.py`)
 
-Every figure is built from a saved record, never recomputed. **None has a `.caption.md` yet**, and
-F3/F4's sources are missing or git-ignored, so under `AGENTS.md` §7.2 they are not citable.
+Every figure is built from a saved record, never recomputed. Every built figure has a tracked
+`figures/metadata/<name>.caption.md` and `.csv`; F6 and F11 are not built, and F1 is skipped because
+no record exists. F3/F4 are built from missing or git-ignored records, and their captions say so;
+treat those two as diagnostic, not primary data.
 
 | # | figure | question | status | source |
 |---|---|---|---|---|
 | F1 | geometry sweep | does geometry change the answer? | **SKIPPED** — no record exists (see #15) | — |
-| F2 | learned costs vs cosine, three `k` | which arm's cost finds the true partner? | built, **no caption** | `out/records/metric_learning/records.json` |
-| F3 | precision by confidence | does a learned cost decide better when it is sure? | built, **source missing** | `current/REAL_PAIRS_REPORT.md` |
-| F4 | SynthRAD recovery, 7 methods | exact-slice vs same-patient recovery | built, **source git-ignored** | `out/synthrad_v2`, `out/synthrad_cheap` |
-| F5 | loop vs dense LP cost | is the loop cheap enough to use? | built, **no caption** | `STATE.md` §3.5–3.6 |
+| F2 | learned costs vs cosine, three `k` | which arm's cost finds the true partner? | built, caption + CSV tracked | `out/records/metric_learning/records.json` |
+| F3 | precision by confidence | does a learned cost decide better when it is sure? | built, **source missing** (caption says so) | `current/REAL_PAIRS_REPORT.md` |
+| F4 | SynthRAD recovery, 7 methods | exact-slice vs same-patient recovery | built, **source git-ignored** (caption says so) | `out/synthrad_v2`, `out/synthrad_cheap` |
+| F5 | loop vs dense LP cost | is the loop cheap enough to use? | built, caption + CSV tracked | `STATE.md` §3.5–3.6 |
+| F6 | FAUST surface heat maps | where is the correspondence error on the mesh? | **NOT BUILT** — needs `errors_pair*.npz` | — |
+| F11 | — | reserved slot, no question assigned | **NOT BUILT** | — |
 
 ### Where the renamed EOT drivers live
 

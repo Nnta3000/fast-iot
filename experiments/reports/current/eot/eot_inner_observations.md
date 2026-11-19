@@ -1,7 +1,13 @@
 # EOT inner-solve observations (measurement only)
 
 **Status: PARTIAL — no conclusions drawn.** A measurement log for `eot_inner_observations.py`.
+<<<<<<< HEAD:experiments/reports/current/eot/eot_inner_observations.md
+**Driver:** `experiments/studies/iot/real/t1t2/metric_learning/eot_inner_observations.py`.
 Record: `experiments/out/eot_inner_observations/observations.json` (`m=40`, `K=5`, one run).
+=======
+**Driver:** `iot_experiments/studies/real/t1t2/metric_learning/eot_inner_observations.py`.
+Record: `iot_experiments/out/eot_inner_observations/observations.json` (`m=40`, `K=5`, one run).
+>>>>>>> 9e44cad (docs: reconcile reports with records and remove stale claims):iot_experiments/reports/current/eot/eot_inner_observations.md
 
 **What it measures.** Four things about the EOT inner `(f, g)` solve on a sparse edge set `F = B ∪ R ∪`
 (per-row cheapest `k` edges), none of which is visible from a final objective value:

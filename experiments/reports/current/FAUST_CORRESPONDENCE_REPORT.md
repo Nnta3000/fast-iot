@@ -789,9 +789,10 @@ and (0,13) happens to be a good draw, not a typical one.
 2. **Cross-certification is a usable, label-free selector.** A θ that explains the *other* pairs' plans
    decodes well: +0.929 across 8 θ's, with the top three by leave-one-out regret — (24,12), (11,33), (0,13) —
    scoring 0.205, 0.198 and 0.201. No held-out labels are used to build that ranking.
-3. **The information is in the other pairs, not in the fitted one.** That is the mechanism the multi-pair
-   attempt was reaching for and missed: it *intersected* feasibility across pairs instead of *ranking* θ's by
-   their cross-pair support.
+3. **The information is in the other pairs, not in the fitted one** (measured: leave-one-out regret
+   correlates +0.929 with held-out decoding). This is a **candidate mechanism**, not a measured one:
+   the correlation is established, the causal story (the multi-pair attempt *intersected* feasibility
+   instead of *ranking* θ's by cross-pair support) is a hypothesis for the next study.
 
 **Pooling by averaging fails**, and for a different reason than §4h:
 
@@ -913,7 +914,7 @@ whitelist in `src/iot/backends/lp_common.py` now equals the API's parameter set 
 **Where the time goes** (per-round instrumentation, returned by `fit_theta`): master 68 % (the LP solve,
 ~14 700 iterations per round), scan + certificate 28 %, assembly/repair/Python 5 %. The structural cost is
 that the master carries `2n` dual columns for a 13-variable problem — the Kelley/cutting-plane master in `K+1`
-variables (`src/iot/cutting_plane.py`) removes it; parameter tuning only shaves 1.6×.
+variables (`src/iot/alternatives/cutting_plane.py`) removes it; parameter tuning only shaves 1.6×.
 
 ---
 

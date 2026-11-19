@@ -9,7 +9,7 @@ The rule this folder exists to enforce: **a number belongs in a report only if i
 Raw data belongs in `experiments/out/` (git-ignored) — what is here is what we are prepared to
 defend.
 
-**Last audited 2026-11-05.**
+**Last audited 2026-11-19.**
 
 ---
 
@@ -17,10 +17,9 @@ defend.
 
 | kind | count | where |
 |---|---|---|
-| Orientation | 5 | `reports/{README,STATE,EXPERIMENTS,INVENTORY,CHANGELOG}.md` + `GLOSSARY.md` |
-| Current result reports | 3 | `reports/current/*.md` (T1/T2 + SynthRAD) |
-| **EOT reports** | 6 + plan | `reports/current/eot/` |
-| Other current | 1 | `reports/current/hierarchy_warm_start.md` |
+| Orientation | 6 | `reports/{README,STATE,EXPERIMENTS,INVENTORY,CHANGELOG,GLOSSARY}.md` |
+| Current result reports | 12 | `reports/current/*.md` (T1/T2, SynthRAD, FAUST, NSR, pairing gate, sanity, server) |
+| **EOT files** | 7 (5 reports + index + plan) | `reports/current/eot/` |
 | Component reports | 3 | `reports/components/` |
 | Superseded reports | 6 | `reports/superseded/` (all banner-carrying) |
 | **Committed data records** | 7 files, ~540 kB | `experiments/out/records/` (**not** this folder) |
@@ -38,7 +37,7 @@ files that used to sit at the top of this folder were moved into `current/` on 2
 |---|---|
 | `README.md` | **the index** — every report once, with question, state, record, supersession. Start here |
 | `STATE.md` | durable state: goal, split, verified results with paths, decisions, backlog, resource rules |
-| `EXPERIMENTS.md` | the flat list of every experiment (41 items), with its status |
+| `EXPERIMENTS.md` | the flat list of every experiment (55 items in seven groups), with its status |
 | `CHANGELOG.md` | organisational changes, newest first |
 | `GLOSSARY.md` | definitions of `EOT`, `relaxed iOT`, `rel`, `rel_eps`, `F`, `S`, `B`, `hit`, … |
 | `INVENTORY.md` | this file |
@@ -48,8 +47,13 @@ files that used to sit at the top of this folder were moved into `current/` on 2
 | file | data | question |
 |---|---|---|
 | `current/SERVER_TESTS_REPORT.md` | synthetic | consolidated A100 runs of the GPU-only path. Driver paths inside are stale — `README.md` §4 |
+| `current/FAUST_PRELIMINARY_REPORT.md` | real (3D) | FAUST pre-flight gates 6.0–6.3 |
+| `current/FAUST_CORRESPONDENCE_REPORT.md` | real (3D) | held-out θ transfer on subject-disjoint FAUST pairs |
+| `current/PAIRING_GATE_REPORT.md` | real (3D) | balanced transport vs per-point argmin on a fixed cost |
+| `current/NSR_ARM_REPORT.md` | real (3D) | negative result: why the NSR/NICP vehicle was abandoned |
 | `current/REAL_PAIRS_REPORT.md` | real | T1/T2 pool recovery, controls, baselines — **markdown only, no record** |
 | `current/NMI_PAIRING_REPORT.md` | real | NMI + Hungarian vs cosine/OT vs the learned cost — **record absent** |
+| `current/SANITY_CHECKS_REPORT.md` | real + synthetic | the five sanity hypotheses: capacity, learning curve, losses, transfer, identifiability |
 | `current/synthrad_recovery.md` | real | SynthRAD pair recovery against ground truth |
 | `current/synthrad_plan_v2.md` | real | the agreed evaluation protocol |
 | `current/E5_SCOPE.md` | real | scope only; never run |
@@ -85,18 +89,21 @@ on the machine that ran it. Committing them is the single highest-value fix belo
 ## 3. What is still wrong
 
 1. **Two reports have no record at all** (`current/REAL_PAIRS_REPORT.md`, `current/NMI_PAIRING_REPORT.md`)
-   and one has a git-ignored one (`current/synthrad_recovery.md`). Their numbers cannot be reproduced
-   from a clone.
+   and three families have only git-ignored records (`current/synthrad_recovery.md`, all EOT reports,
+   `components/HELLO_SCAN_REPORT.md`). Their numbers cannot be reproduced from a clone.
 2. **No EOT record is committed**, so the newest results are the least reproducible.
-3. **Three EOT drivers have no output and no report**: `eot_planted.py`, `eot_p1_reference.py`,
-   and `eot_edge_fraction.py` (record exists, report does not). P1 in `current/eot/PLAN.md` depends on
-   the first two.
+3. **Three EOT drivers are incomplete**: `eot_planted.py` and `eot_p1_reference.py` have neither
+   output nor report; `eot_edge_fraction.py` has a record (`out/eot_scaling/scaling.json`) but no
+   report. P1 in `current/eot/PLAN.md` depends on the first two.
 4. **Two entropic-vs-relaxed runs stopped mid-grid** (`out/entropic_vs_relaxed*`); no report.
-5. **No figure has a `.caption.md`** (§`AGENTS.md` 7.2), and F3/F4's sources are missing or ignored.
+5. **F6 and F11 are not built**; F1 is skipped (no geometry record). F3/F4 are built but their sources
+   are missing or git-ignored, and their captions say so. The other built figures have tracked
+   `metadata/<name>.caption.md` + `.csv` under `figures/metadata/`.
 6. **`synthrad_probe/records.json` still holds retired arms** (`mask_iou`, `z_only`, `oracle`); nothing
    inside the file marks them as retired.
-7. **`STATE.md` is stale on the EOT side** — it does not mention EOT at all (it predates it). It is
-   still the best document for SynthRAD/T1-T2 state.
+7. **`STATE.md` is scoped, not stale**: it covers SynthRAD and T1/T2 only and points at
+   `current/eot/README.md` for EOT. It is still the best document for SynthRAD/T1-T2 state; do not
+   look there for EOT.
 
 ## 4. Organisation
 
@@ -107,6 +114,8 @@ reports/
 ├── current/
 │   ├── SERVER_TESTS_REPORT.md  REAL_PAIRS_REPORT.md  NMI_PAIRING_REPORT.md
 │   ├── synthrad_recovery.md  synthrad_plan_v2.md  E5_SCOPE.md
+│   ├── FAUST_PRELIMINARY_REPORT.md  FAUST_CORRESPONDENCE_REPORT.md
+│   ├── PAIRING_GATE_REPORT.md  NSR_ARM_REPORT.md
 │   ├── hierarchy_warm_start.md
 │   └── eot/               # EOT family (formerly "T3")
 │       ├── README.md      #   index + P1/P2/P3 status + order of authority
@@ -121,7 +130,7 @@ reports/
 
 - `README.md` is a pure index: one row per report, no tables of results, no regeneration recipes
   beyond one line.
-- Every report states `Status:`, its driver, its record path, and `Supersedes` / `superseded by`.
+- Every report states `Status:`, its record path (or says "no record"), its driver where one exists, and `Supersedes` / `superseded by` where a correction applies.
 - Every file under `superseded/` carries the banner and the name of its replacement.
 - A record a figure needs must be copied to `out/records/` before the figure is built.
 - Retiring an arm inside a record means recording the retirement next to the data, not only in prose.
@@ -133,6 +142,6 @@ reports/
 3. **Write `eot_p1_reference.md` and `eot_edge_fraction.md`**, or mark them "run, not kept" in
    `current/eot/README.md` (already done there) and delete the dead drivers.
 4. **Copy F4's records** out of `out/synthrad_v2/` and `out/synthrad_cheap/` into `out/records/`.
-5. **Add the four figure captions**, or drop F3/F4.
-6. **Add an EOT section to `STATE.md`** (or an explicit pointer that EOT state lives in
-   `current/eot/README.md`).
+5. **Build F6 and F11 or mark them not-built**, and make F3/F4's sources durable (or drop those two
+   figures from citable use).
+6. **Keep the EOT pointer in `STATE.md` current**; the pointer lives in its 2026-11-05 scope banner.

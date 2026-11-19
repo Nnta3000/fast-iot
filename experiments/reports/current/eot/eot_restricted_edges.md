@@ -6,8 +6,7 @@ four.**
 **Driver:** `experiments/studies/iot/real/t1t2/metric_learning/eot_restricted_edges.py`
 **Record:** `experiments/out/eot_restricted_edges/restricted_f.json` · 60/60 cases completed
 **Instance:** planted `diagonal`, `point_dimension=4`, seeds {0,1} · `n ∈ {70,120,300}` ·
-`rel_eps ∈ {0.5,0.25}` · fractions {1,2,5,10,20 %}`
-**Driver:** `experiments/studies/iot/real/t1t2/metric_learning/eot_restricted_edges.py`
+`rel_eps ∈ {0.5,0.25}` · fractions {1,2,5,10,20 %} ·
 **Grid:** `n ∈ {70, 120, 300}` × `seeds {0,1}` × `rel_ε ∈ {0.5, 0.25}` × fractions {1, 2, 5, 10, 20 %} × 2
 
 ## Two corrections to the previous report, made first
@@ -106,7 +105,8 @@ concentrated, at `rel_ε = 0.25–0.5`.
 3. **The fractions should be revisited.** A meaningful restricted-`F` test on these instances needs
    fractions near the measured 99 %-mass frontier (≈ 50–80 %), or larger `ε` / different cost families
    where the plan really is sparse. The gap between "what a certificate would need" and "what a 5 % edge
-   set can deliver" is the central risk to the EOT proposition, and it is now quantified.
+   set can deliver" is the central **open** risk to the EOT proposition; the measurements above
+   quantify the gap, but no remedy is tested here.
 
 ## Still blocked
 

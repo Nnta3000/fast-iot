@@ -5,8 +5,9 @@
 > sample generation order; see `current/SERVER_TESTS_REPORT.md` §6). For GPU-path marginals see
 > `current/SERVER_TESTS_REPORT.md`.
 
-**Status: CURRENT, empirical.** Study 2. Backing data:
-`../marginals/out/marginals_n800.{json,csv}` (git-ignored), from `../marginals/run.py`.
+**Study 2.** Backing data:
+`iot_experiments/studies/synthetic/marginals/out/marginals_n800.{json,csv}` (git-ignored), from
+`iot_experiments/studies/synthetic/marginals/run.py`.
 
 ## Config
 - families `diagonal` (K=4), `quadratic` (K=10), `lowrank` (K=8);

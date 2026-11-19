@@ -1,10 +1,13 @@
 # HELLO-OT as the exact-OT inner solver — ready, mixed speedup with the portable backend
 
-> **Status: HISTORICAL (other method) — do NOT cite as current.** HELLO here is an *inner* exact-OT
-> solver for the subgradient / cutting-plane methods, not the constraint-generation loop. For GPU
-> results on the target path see `current/SERVER_TESTS_REPORT.md`.
+> **Status: HISTORICAL (other method, empirical 2026-10-09) — do NOT cite as current.** HELLO here
+> is an *inner* exact-OT solver for the subgradient / cutting-plane methods, not the
+> constraint-generation loop. For GPU results on the target path see
+> `current/SERVER_TESTS_REPORT.md`.
 
-**Status: CURRENT, empirical (2026-10-09).** `src/iot/hello_solver.py` exposes
+**Record:** `iot_experiments/out/hello_scan/hello_solver.json` (absent; see `reports/README.md` §3). **Driver:** `iot_experiments/benchmarks/hello_solver_benchmark.py`.
+
+`src/iot/generators/hello_solver.py` exposes
 `make_hello_solver(problem, device=...)`, an optional `ExactPlanSolver` for the subgradient /
 cutting-plane methods: it rescales the point clouds by `sqrt(theta)` and calls HELLO-OT's
 squared-Euclidean OT. It is **correct** (matches POT's optimal cost to solver tolerance and drives
