@@ -1,0 +1,52 @@
+/* EN: language switch for generated docstrings. CN: docstring 的中英切换。 */
+.lang-en,
+.lang-zh {
+  display: block;
+}
+
+html[data-lang="en"] .lang-zh {
+  display: none !important;
+}
+
+html[data-lang="zh"] .lang-en {
+  display: none !important;
+}
+
+#iot-lang-switch {
+  position: fixed;
+  top: 0.55rem;
+  right: 0.75rem;
+  z-index: 1000;
+  display: inline-flex;
+  gap: 0.25rem;
+  padding: 0.2rem;
+  border: 1px solid #d0d7de;
+  border-radius: 999px;
+  background: rgba(255, 255, 255, 0.96);
+  box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
+  font: 600 12px/1.2 -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+}
+
+#iot-lang-switch button {
+  border: 0;
+  border-radius: 999px;
+  padding: 0.25rem 0.55rem;
+  background: transparent;
+  color: #57606a;
+  cursor: pointer;
+}
+
+#iot-lang-switch button[aria-pressed="true"] {
+  background: #0969da;
+  color: #fff;
+}
+
+@media print {
+  #iot-lang-switch {
+    display: none;
+  }
+  .lang-en,
+  .lang-zh {
+    display: block !important;
+  }
+}

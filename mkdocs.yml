@@ -1,0 +1,34 @@
+site_name: fast-iot — inverse OT
+site_description: Inverse optimal transport by constraint generation — reports, studies and API
+docs_dir: iot_docs
+site_dir: iot_site
+use_directory_urls: true
+
+# CN: 生成页在 iot_docs/content/（构建时自动重建，不提交）。
+# EN: generated pages live in iot_docs/content/ and are rebuilt on every build.
+hooks:
+  - iot_docs/hooks.py
+
+theme:
+  name: readthedocs
+  highlightjs: true
+  navigation_depth: 3
+
+plugins:
+  - search
+
+markdown_extensions:
+  - admonition
+  - tables
+  - fenced_code
+  - sane_lists
+  - attr_list
+  - md_in_html
+  - toc:
+      permalink: true
+      toc_depth: 3
+
+extra_css:
+  - stylesheets/lang.css
+extra_javascript:
+  - javascripts/lang.js

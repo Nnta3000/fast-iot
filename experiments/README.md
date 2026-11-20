@@ -6,6 +6,13 @@ Experiments for inverse OT and for the OT solvers it uses. Run from the reposito
 **This file is the index.** If you are looking for "the current code", it is
 `harness/` (shared machinery) plus `studies/` (the science).
 
+## Rendered documentation
+
+`mkdocs serve` builds a site from these Markdown files and from the `src/iot` docstrings:
+`iot_docs/generate.py` creates the pages, `iot_docs/HOWTO.md` explains the layout, and the
+top-right **EN / 中文** switch toggles bilingual docstrings. The generated tree is git-ignored;
+the Markdown here remains the source of truth.
+
 ## The split that matters: real data vs synthetic
 
 Experiments answer two different kinds of question, and the directories say which:

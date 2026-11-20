@@ -3,6 +3,15 @@
 Newest first. One line per change. This file records **organisational** changes; scientific
 corrections live inside the report they correct.
 
+## 2026-11-20 — generated MkDocs site (Markdown + docstrings, bilingual)
+
+`mkdocs.yml` + `iot_docs/` add a rendered site without touching HELLO-OT's read-only `docs/`.
+`iot_docs/generate.py` (stdlib only) copies the existing Markdown into `iot_docs/content/`, rewrites
+relative links, and renders `src/iot/**` modules/classes/functions from their docstrings via `ast`.
+The MkDocs `on_pre_build` hook regenerates only changed files, so `mkdocs serve` does not loop.
+Docstrings' `CN:` / `EN:` blocks become language divs; a fixed EN / 中文 switch remembers the
+choice (`?lang=zh` works too). No page is hand-written and no report was moved.
+
 ## 2026-11-19 (later) — one local README per study
 
 Every leaf study directory now has a `README.md` that owns the **local** material: status, question,
