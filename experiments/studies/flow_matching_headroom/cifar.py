@@ -66,9 +66,11 @@ DATA = Path("data/cifar10")
 FID_STATS = OUT / "cifar_fid_reference.npz"
 BATCH = 128
 LR = 2e-4
-ARMS = ("independent", "w2_mb", "w2_sinkhorn", "mac_full", "mac_exact", "teacher_routed_ot", "reflow_ref")
+ARMS = ("independent", "w2_mb", "w2_sinkhorn", "mac_full", "mac_exact", "teacher_routed_ot", "reflow_ref",
+        "pool_w2_sinkhorn", "pool_w2_exact")
 TEACHER_ARMS = ("teacher_routed_ot", "reflow_ref")
 COUPLED = ("w2_mb", "w2_sinkhorn", "mac_full", "mac_exact", "teacher_routed_ot", "reflow_ref")
+POOL_ARMS = ("pool_w2_sinkhorn", "pool_w2_exact")
 FID_COUNTS = (40000, 10000, 10000)
 
 
@@ -185,8 +187,11 @@ class _Stream:
         self.device = device
         self.per_epoch = self.count // self.batch
         self.generator = torch.Generator(device=device).manual_seed(seed_int("cifar-stream", key))
+        self.pool_generator = torch.Generator(device=device).manual_seed(seed_int("cifar-pool", key))
         self.order: torch.Tensor | None = None
+        self.pool_order: torch.Tensor | None = None
         self.cursor = 0
+        self.pool_cursor = 0
 
     def next(self) -> torch.Tensor:
         """EN: the next batch. CN: 下一批。"""
@@ -200,10 +205,15 @@ class _Stream:
         return torch.where(flip[:, None, None, None], x.flip(3), x)
 
     def next_pool(self, count: int) -> torch.Tensor:
-        """EN: a fresh pool of `count` real images for larger-OT-pool experiments. CN: 为更大 OT 池抽取 count 张真实图像。"""
-        index = torch.randint(self.count, (int(count),), generator=self.generator, device=self.device)
+        """EN: `count` distinct real images with fixed flips for one large-OT plan. CN: 为一个大 OT 计划抽取 count 张不同真实图像，翻转固定。"""
+        count = int(count)
+        if self.pool_order is None or self.pool_cursor + count > self.count:
+            self.pool_order = torch.randperm(self.count, generator=self.pool_generator, device=self.device)
+            self.pool_cursor = 0
+        index = self.pool_order[self.pool_cursor:self.pool_cursor + count]
+        self.pool_cursor += count
         x = self.images[index].float().div_(127.5).sub_(1.0)
-        flip = torch.rand(int(count), generator=self.generator, device=self.device) < 0.5
+        flip = torch.rand(count, generator=self.pool_generator, device=self.device) < 0.5
         return torch.where(flip[:, None, None, None], x.flip(3), x)
 
 
@@ -430,22 +440,57 @@ def _loop(arm: str, model: nn.Module, optimiser: torch.optim.Optimizer, ema_eval
     stats: dict[str, list[float]] = defaultdict(list)
     coupling_seconds = 0.0
     log_every = max(1, int(steps) // 10)
+    pool_reuse = max(1, int(args.pool_reuse if args.pool_reuse is not None else args.pool // args.batch))
+    pool_x0: torch.Tensor | None = None
+    pool_x1: torch.Tensor | None = None
+    pool_columns: torch.Tensor | None = None
+    pool_cursor = 0
     started_loop = time.perf_counter()
     for step in range(int(steps)):
-        with timer.stage("data"):
-            if arm == "w2_mb" and args.pool > args.batch:
-                x1 = stream.next_pool(args.pool)
+        if arm in POOL_ARMS:
+            if pool_x0 is None or pool_cursor >= pool_reuse:
+                with timer.stage("data"):
+                    pool_x1 = stream.next_pool(args.pool)
+                    pool_x0 = rng.randn_like(pool_x1)
+                _sync(device)
+                started = time.perf_counter()
+                with timer.stage("couple"):
+                    cost = _gram(pool_x0, pool_x1)
+                    if arm == "pool_w2_exact":
+                        pool_columns = _emd_pairs(cost)
+                    else:
+                        plan, error, iterations = _sinkhorn_log(cost, args.mac_reg_rel, args.sinkhorn_iters)
+                        pool_columns = torch.multinomial(plan.float(), 1, generator=rng.pair).squeeze(1)
+                        stats["sinkhorn_error"].append(error)
+                        stats["sinkhorn_iters"].append(float(iterations))
+                    stats["pool_plan_seconds"].append(time.perf_counter() - started)
+                    stats["pool_distinct"].append(float(torch.unique(pool_columns).numel()) / float(args.pool))
+                    stats["pool_plans"].append(1.0)
+                _sync(device)
+                coupling_seconds += stats["pool_plan_seconds"][-1]
+                pool_cursor = 0
+            if args.pool == args.batch:
+                rows = torch.arange(args.batch, device=device)
             else:
-                x1 = stream.next()
-            x0 = rng.randn_like(x1)
-        if arm in COUPLED and not (arm in ("mac_full", "mac_exact") and step < warmup):
-            _sync(device)
-            started = time.perf_counter()
-            with timer.stage("couple"):
-                x0, x1 = _couple(arm, x0, x1, ema=ema_couple, bank=bank, rng=rng, args=args,
-                                 diagnose=(step + 1) % log_every == 0, stats=stats)
-            _sync(device)
-            coupling_seconds += time.perf_counter() - started
+                rows = torch.arange(pool_cursor * args.batch, (pool_cursor + 1) * args.batch, device=device)
+            x0 = pool_x0[rows]
+            x1 = pool_x1[pool_columns[rows]]
+            pool_cursor += 1
+        else:
+            with timer.stage("data"):
+                if arm == "w2_mb" and args.pool > args.batch:
+                    x1 = stream.next_pool(args.pool)
+                else:
+                    x1 = stream.next()
+                x0 = rng.randn_like(x1)
+            if arm in COUPLED and not (arm in ("mac_full", "mac_exact") and step < warmup):
+                _sync(device)
+                started = time.perf_counter()
+                with timer.stage("couple"):
+                    x0, x1 = _couple(arm, x0, x1, ema=ema_couple, bank=bank, rng=rng, args=args,
+                                     diagnose=(step + 1) % log_every == 0, stats=stats)
+                _sync(device)
+                coupling_seconds += time.perf_counter() - started
         with timer.stage("step"):
             _step(model, optimiser, x0, x1, rng, args.bf16)
         with timer.stage("ema"):
@@ -457,6 +502,9 @@ def _loop(arm: str, model: nn.Module, optimiser: torch.optim.Optimizer, ema_eval
             if stats.get("top1"):
                 extra = (f" | mac top1 {stats['top1'][-1]:.2f} emd-agree {stats['emd_agreement'][-1]:.2f} "
                          f"iters {stats['sinkhorn_iters'][-1]:.0f}")
+            if stats.get("pool_plans"):
+                extra += (f" | plan {stats['pool_plan_seconds'][-1]:.1f}s "
+                          f"distinct {stats['pool_distinct'][-1]:.3f}")
             log.line(f"[{label}] step {step + 1}/{steps} {time.perf_counter() - started_loop:.0f}s{extra}")
     return coupling_seconds, stats
 
@@ -589,6 +637,8 @@ def _run_one(arm: str, seed: int, *, args: argparse.Namespace, images: np.ndarra
     """EN: train one (arm, seed); returns the evaluation EMA and the cost/diagnostic metrics.
     CN: 训练一个 (arm, seed)；返回评估用 EMA 与代价/诊断指标。"""
     label = f"{arm} s{seed}"
+    if device.startswith("cuda"):
+        torch.cuda.reset_peak_memory_stats()
     checkpoint = out_dir / f"{arm}_s{seed}_t{steps}.pt"
     torch.manual_seed(seed_int("cifar", seed))  # same initialisation for every arm at this seed
     model = DiT(dim=args.dim, depth=args.depth).to(device)
@@ -654,6 +704,11 @@ def _run_one(arm: str, seed: int, *, args: argparse.Namespace, images: np.ndarra
                "teacher_seconds": teacher_seconds, "bank_seconds": bank_seconds,
                "extra_forward_evals": 2.0 if arm in ("mac_full", "mac_exact") else 0.0,
                "warmup_steps": float(warmup),
+               "pool_plan_seconds": float(np.sum(stats.get("pool_plan_seconds", []))),
+               "pool_plans": float(len(stats.get("pool_plans", []))),
+               "pool_distinct": float(np.mean(stats["pool_distinct"])) if stats.get("pool_distinct") else 0.0,
+               "peak_gpu_allocated_gib": float(torch.cuda.max_memory_allocated() / 2**30) if device.startswith("cuda") else 0.0,
+               "peak_gpu_reserved_gib": float(torch.cuda.max_memory_reserved() / 2**30) if device.startswith("cuda") else 0.0,
                **{f"mac_{key}": float(np.mean(values)) for key, values in stats.items() if values}}
     if not timer.enabled and not args.smoke:
         checkpoint.parent.mkdir(parents=True, exist_ok=True)
@@ -669,7 +724,9 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--steps", type=int, default=50000)
     parser.add_argument("--batch", type=int, default=BATCH)
     parser.add_argument("--pool", type=int, default=BATCH,
-                        help="w2_mb pool size; exact OT is solved on pool x pool, then 128 pairs are trained")
+                        help="w2_mb / pool_w2 pool size; exact OT is solved on pool x pool, then 128 pairs are trained")
+    parser.add_argument("--pool-reuse", type=int, default=None,
+                        help="pool_w2 steps per plan (default P/batch; P=8192 -> 64, P=128 control -> 64)")
     parser.add_argument("--dim", type=int, default=256)
     parser.add_argument("--depth", type=int, default=6)
     parser.add_argument("--bank-factor", type=int, default=10)
@@ -725,8 +782,10 @@ def main(argv: list[str] | None = None) -> int:
     started_all = time.perf_counter()
 
     def config(arm: str, seed: int, nfe: int) -> dict[str, object]:
+        pool_reuse = args.pool_reuse if args.pool_reuse is not None else max(1, args.pool // args.batch)
         return {"stage": "cifar", "arm": arm, "seed": seed, "steps": args.steps, "batch": args.batch,
-                "pool": args.pool,
+                "pool": args.pool, "pool_reuse": pool_reuse,
+                "pool_solver": "exact" if arm == "pool_w2_exact" else "sinkhorn" if arm in POOL_ARMS else "n/a",
                 "dim": args.dim, "depth": args.depth, "nfe": nfe, "mac_reg_rel": args.mac_reg_rel,
                 "sinkhorn_iters": args.sinkhorn_iters, "ema_couple": args.ema_couple, "ema_eval": args.ema_eval,
                 "warmup": args.warmup, "bank_factor": args.bank_factor, "teacher_steps": args.teacher_steps,

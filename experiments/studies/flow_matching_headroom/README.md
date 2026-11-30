@@ -127,6 +127,27 @@ the fixed-noise control required by the toy study.
 **Scope.** Every result here is a coupling screen. It is not evidence about inverse OT, learned costs, HELLO, or a
 large-scale solver. Null results are reported as nulls, without tuning or extra runs to rescue them.
 
+## Part B — large-pool W2 (approved 2026-11-30)
+
+This is the follow-up pool-size experiment. The approved choices are:
+
+- large pools use the **Sinkhorn** plan with **one sampled partner per row** (partners may repeat; the distinct
+  fraction is recorded); exact EMD is used only for the P=512 exact-vs-Sinkhorn check and remains a permutation;
+- the **P=128 Sinkhorn** arm (`w2_sinkhorn`) is the solver-consistent baseline; exact P=128 `w2_mb` is an external
+  reference;
+- one plan is reused for `P/128` steps, taking each row once; the real pool is drawn **without replacement** with
+  fixed flips; a **P=128 reuse=64** job is the plan-reuse control;
+- the P=512 exact check is a **full 50k, 3-seed** arm, not a plan-only diagnostic;
+- the queue is limited to **2 GPUs** (`gpu_queue.sh --parallel --jobs 2`).
+
+Arms are `pool_w2_sinkhorn` and `pool_w2_exact`. Records carry `pool`, `pool_reuse`, `pool_solver`,
+`pool_plan_seconds`, `pool_plans`, `pool_distinct`, peak GPU memory, and the usual train/FID fields. The decision
+rule at NFE4 is fixed: pool size matters only if P=8192 is below the P=128 Sinkhorn baseline by more than
+`max(1.0, 2 × sd of paired per-seed differences)` in at least 2/3 seeds, and the seed mean decreases monotonically
+with P. Otherwise report “no pool-size effect at this scale”. No regularisation tuning; 0.1 is used throughout.
+
+Jobs: `jobs_cifar_part_b.txt`.
+
 ## What is not tested
 
 No inverse OT, no learned cost, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of
