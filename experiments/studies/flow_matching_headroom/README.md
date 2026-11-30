@@ -5,6 +5,28 @@ learning or HELLO-based learning is implemented or claimed. The question: for pl
 coupling of noise and data, does a coupling that uses the model's own behaviour improve few-step quality enough, at
 equal training cost, to justify learning a cost with inverse OT later?
 
+## Visuals: the plans and the clouds
+
+Two scripts make the coupling visible; neither trains anything new.
+
+```bash
+# the pairings themselves: independent vs batch OT vs global OT, same noise and data points
+python -m experiments.studies.flow_matching_headroom.visuals --mode plans
+
+# one GIF per arm (start / middle / end also available as a static sheet)
+python -m experiments.studies.flow_matching_headroom.visuals --mode animate --nfe 10
+python -m experiments.studies.flow_matching_headroom.visuals --mode sheet --nfe 10
+```
+
+The plans are **not stored** by training (they are recomputed every step), so `plans` recomputes them from the same
+code path and labels the figure as such. Annotations are the crossing count, the mean squared displacement and the
+batch-OT cost excess over the global pairing. The animations use one noise seed for every arm, so the four GIFs are
+directly comparable.
+
+`eval_mac.py` evaluates the surviving `mac_full` toy checkpoints (training wrote checkpoints but no records) and
+writes `experiments/out/flow_matching_headroom/stage0_mac_eval/records.json`, which `analyse.py` merges
+automatically.
+
 ## Stage 0 — toys (minutes)
 
 Targets and protocol are the v2 flow-matching study's: 8-Gaussians and two-moons (10 seeds), mixture d = 8 (5 seeds),
