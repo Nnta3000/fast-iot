@@ -135,8 +135,9 @@ This is the follow-up pool-size experiment. The approved choices are:
   fraction is recorded); exact EMD is used only for the P=512 exact-vs-Sinkhorn check and remains a permutation;
 - the **P=128 Sinkhorn** arm (`w2_sinkhorn`) is the solver-consistent baseline; exact P=128 `w2_mb` is an external
   reference;
-- one plan is reused for `P/128` steps, taking each row once; the real pool is drawn **without replacement** with
-  fixed flips; a **P=128 reuse=64** job is the plan-reuse control;
+- one plan is reused for `P/128` steps, taking each row once; the real pool is drawn **without replacement within
+  each plan** (the 50k stream is reshuffled when exhausted), with flips fixed for that plan; a **P=128 reuse=64**
+  job is the plan-reuse control;
 - the P=512 exact check is a **full 50k, 3-seed** arm, not a plan-only diagnostic;
 - the queue is limited to **2 GPUs** (`gpu_queue.sh --parallel --jobs 2`).
 
@@ -147,6 +148,13 @@ rule at NFE4 is fixed: pool size matters only if P=8192 is below the P=128 Sinkh
 with P. Otherwise report “no pool-size effect at this scale”. No regularisation tuning; 0.1 is used throughout.
 
 Jobs: `jobs_cifar_part_b.txt`.
+
+**Measured plan cost (2026-11-30, RTX 4060, random 32×32 costs, 60 Sinkhorn iterations to tolerance 1e-3).**
+`P=512` 0.03 s/plan, `P=2048` 0.32 s/plan, `P=8192` **5.0 s/plan** (gram 2.0 + Sinkhorn 3.0), peak **3.26 GiB** at
+`P=8192`. At `P=8192` the 782 plans cost about 65 min; the existing A100 records give 29 min of training per seed, so
+a P=8192 seed is about **1–1.5 h**, not the 14 h obtained by scaling the P=128 per-step coupling time (that time is
+launch-bound). The 4060 is slower than the A100; use these as conservative planning numbers. All 15 jobs on two
+GPUs should fit in roughly **6 h** wall, with P=8192 dominating.
 
 ## What is not tested
 

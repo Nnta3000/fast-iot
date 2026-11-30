@@ -1,5 +1,7 @@
 # Part B — large-pool W2 plans under the approved design.
 # One seed per job; run with: gpu_queue.sh --parallel --jobs 2 jobs_cifar_part_b.txt
+# Do not run this while jobs_cifar_all_phases.txt is still active.  The Phase B/C/D reflow job
+# (seed 1 onward) was not recorded as finished; confirm nvidia-smi is idle before starting.
 # P=128 Sinkhorn baseline is the existing cifar_w2_sinkhorn tag; it is not rerun.
 # Every pool=... uses one Sinkhorn plan, one sampled partner per row; P/128 steps per plan.
 # The P=128 reuse=64 job is the plan-reuse control.
