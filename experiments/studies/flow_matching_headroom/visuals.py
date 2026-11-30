@@ -155,10 +155,15 @@ def _gif(frames: np.ndarray, path: Path, *, title: str, limits: float = 3.4, hol
         fig.tight_layout(pad=0.3)
         fig.canvas.draw()
         buffer = np.asarray(fig.canvas.buffer_rgba())[:, :, :3].copy()
-        images.append(Image.fromarray(buffer))
+        # CN: 转成不透明 RGB，且保存时不做帧间优化——否则 GIF 会用透明色表示"未变的像素"，
+        #     播放器里就出现棋盘格与闪烁。
+        # EN: opaque RGB, and no inter-frame optimisation on save: otherwise GIF encodes unchanged pixels as
+        #     transparent, which shows up as a checkerboard and flicker in viewers.
+        images.append(Image.fromarray(np.ascontiguousarray(buffer)).convert("RGB"))
         plt.close(fig)
     images += [images[-1]] * hold
-    images[0].save(path, save_all=True, append_images=images[1:], duration=120, loop=0, optimize=True)
+    images[0].save(path, save_all=True, append_images=images[1:], duration=140, loop=0,
+                   optimize=False, disposal=2)
 
 
 def animate(nfe: int = 10, seed: int = 0) -> list[Path]:

@@ -23,6 +23,10 @@ code path and labels the figure as such. Annotations are the crossing count, the
 batch-OT cost excess over the global pairing. The animations use one noise seed for every arm, so the four GIFs are
 directly comparable.
 
+`custom_couplings.py` trains the same flow on deliberately different pairings — random, batch OT, a 45° mode
+rotation and an antipodal swap — so the effect of the plan is visible rather than inferred. It is a visual experiment
+only and writes nothing to the tables.
+
 `eval_mac.py` evaluates the surviving `mac_full` toy checkpoints (training wrote checkpoints but no records) and
 writes `experiments/out/flow_matching_headroom/stage0_mac_eval/records.json`, which `analyse.py` merges
 automatically.
