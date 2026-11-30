@@ -103,7 +103,7 @@ def _fit(cost: nn.Module, noise: torch.Tensor, real: torch.Tensor, target: torch
             loss.backward()
             optimiser.step()
         last_top1 = _top1(plan, target)
-        last_loss = float(loss)
+        last_loss = float(loss.detach())
     return last_top1, last_loss
 
 
