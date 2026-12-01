@@ -6,6 +6,7 @@ import numpy as np
 import torch
 
 from experiments.studies.flow_matching_headroom import level0_gate as gate
+from experiments.studies.flow_matching_headroom import level0_metrics as metrics
 
 
 def test_targets_are_finite_and_in_support() -> None:
@@ -47,3 +48,22 @@ def test_floor_is_positive() -> None:
     """EN: the finite-sample floor is a positive distance. CN: 有限样本 floor 为正。"""
     for name in gate.TARGETS:
         assert gate._floor(name) > 0.0
+
+
+def test_structural_metrics_on_real_samples() -> None:
+    """EN: real samples are nearly fully in-support and cover all modes. CN: 真实样本几乎全在支持内且覆盖所有模态。"""
+    for name in metrics.TARGETS:
+        points = metrics.target(name, metrics.GENERATED, 40001)
+        in_support, coverage, covered = metrics.support(points, name)
+        assert in_support > 0.98, (name, in_support)
+        assert coverage > 0.98, (name, coverage)
+        assert covered == metrics.MODE_COUNT[name]
+        assert metrics.floor(name, "exact_w2") > 0.0
+        assert metrics.floor(name, "sliced_w2") > 0.0
+
+
+def test_checkerboard_support_rejects_a_white_square_centre() -> None:
+    """EN: a point in a white square is outside the checkerboard support. CN: 白格中心不在支持内。"""
+    point = np.asarray([[-1.5, -0.5]], dtype=np.float64)  # cell (0, 2): white
+    in_support, coverage, covered = metrics.support(point, "checkerboard4")
+    assert in_support == 0.0 and coverage == 0.0 and covered == 0

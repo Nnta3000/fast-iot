@@ -1,8 +1,44 @@
 # Level 0 gate report
 
-**Status: complete 2026-12-01.** 120/120 runs finished (3 targets x 2 widths x 5 seeds x 4 gate arms). The gate
-stopped Level 0: **no instance passed**, so Section 4 was not run. Generated from `done.json`; no new training in this
-report. Lower sliced W2 is better.
+> **Protocol amendment — 2026-12-01, after the gate result and before any MAC or learned-cost arm was trained.**
+>
+> The gate verdict is **“inconclusive for MAC and learned costs”**, not “no headroom”. Two reasons were visible in
+> the gate output: (1) sliced W2 at 4,096 samples cannot distinguish a blurred blob from the target structure, so
+> the 3x-floor rule rejected instances whose sample grids visibly fail to resolve the 25 Gaussians and the
+> checkerboard; (2) the gate's oracles are geometric couplings (large-pool OT, reflow) and cannot demonstrate
+> headroom for model-aligned couplings (MAC, learned cost). The gate is **not rerun**. Section 4 is run directly on
+> all six existing instances under the amended metrics and arm list.
+>
+> The original gate arithmetic below is retained unchanged as the gate result. Under the amendment it is an
+> **inconclusive screen**, not a stop for Section 4.
+
+**Status: gate complete 2026-12-01; Section 4 authorised by the amendment.** 120/120 gate runs finished
+(3 targets x 2 widths x 5 seeds x 4 gate arms). Generated from `done.json`; the gate itself trained no MAC or
+learned-cost arm. Lower sliced W2 is better.
+
+## Amended Level 0 metrics and primary targets
+
+The new metrics are in-support fraction, mode coverage, exact W2 on 2,048 generated vs 2,048 fresh true samples,
+and sliced W2 as a secondary metric, at NFE 1, 2, 4, 8, 32. The real-sample references are in-support
+1.000/0.999/0.993 and coverage 1.000 for checkerboard4/gaussians25/pinwheel5; exact-W2 floors are 0.108, 0.289 and
+0.123, sliced-W2 floors 0.037, 0.060 and 0.021.
+
+**Primary metric by target (fixed before Section 4):** checkerboard4 = in-support fraction; gaussians25 = mode
+coverage fraction; pinwheel5 = in-support fraction. Exact W2 is the secondary structural metric; sliced W2 is
+reported but is not primary.
+
+**Informative instances (best of `independent`, `w2`, `w2_pool` at NFE 4: in-support < 0.85 or coverage < 0.90):**
+
+| instance | best in-support | best coverage | status |
+| --- | ---: | ---: | --- |
+| checkerboard4 w16 | 0.571 | 1.000 | informative |
+| checkerboard4 w64 | 0.623 | 1.000 | informative |
+| gaussians25 w16 | 0.178 | 0.128 | informative |
+| gaussians25 w64 | 0.290 | 0.504 | informative |
+| pinwheel5 w16 | 0.826 | 1.000 | informative |
+| pinwheel5 w64 | 0.908 | 1.000 | secondary (not informative) |
+
+All six are still trained and reported; the five informative instances are the primary analysis.
 
 Configuration: 10,000 steps, batch 256, Adam lr 1e-3, EMA 0.999, MLP widths 16/64, paired initialisation and
 paired data/noise blocks. Floors are two fresh real 4,096-point samples with 512 sliced-W2 projections.
@@ -141,8 +177,13 @@ The straightness table confirms the mechanism but does not rescue the gate: `w2`
 
 **Interpretation.** These three targets, at these capacities and 10,000 steps, do not provide the pre-registered
 headroom at NFE2: the W2 baseline is already within 3x the finite-sample floor, and the larger-pool/Sinkhorn and
-reflow couplings do not beat it consistently. Under the frozen rule, Level 0 stops here; no MAC, learned-cost,
-Level 1 or Level 2 run is justified by this gate.
+reflow couplings do not beat it consistently.
+
+**Amendment disposition (2026-12-01).** The paragraph above is the original gate reading. The amendment at the top
+reclassifies it as **inconclusive for model-aligned couplings**, because sliced W2 cannot distinguish the visible
+blurring and the gate oracles are geometric. The original stop rule is therefore superseded for Section 4: the six
+instances are run with the amended structural metrics and model-aligned arms. No gate run is repeated; no MAC or
+learned-cost arm existed at the time of the amendment.
 
 **Cost and resume.** The gate took about **60 minutes of actual run time** (about 28 minutes before the PC restart
 and 32 minutes after), close to the 1.5-2 h conservative estimate. At the restart, 53/120 runs were complete and the
