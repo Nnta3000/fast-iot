@@ -1,8 +1,31 @@
 # Level 0 protocol — coupling headroom gate (frozen 2026-11-30)
 
-**Status: frozen.** This file records the protocol actually used by
-`experiments/studies/flow_matching_headroom/level0_gate.py`. It is not a claim that any method wins; the gate table
-decides which instances, if any, proceed to the MAC / learned-cost comparison.
+**Status: frozen, amended 2026-12-01 after the gate and before any MAC/learned-cost training.** This file records
+the protocol used by `level0_gate.py` and the amended Section 4. It is not a claim that any method wins.
+
+## Amendment 2026-12-01
+
+The gate is **not rerun**. Its verdict is reclassified as **inconclusive for MAC and learned costs**, because
+sliced W2 at 4,096 samples cannot distinguish blurred blobs from structure, and the gate oracles are geometric
+couplings. Section 4 runs on all six instances with these fixed rules:
+
+- Metrics at NFE 1, 2, 4, 8, 32: in-support fraction, mode coverage, exact W2 on 2,048 generated vs 2,048 fresh
+  true samples, sliced W2 secondary, each with its real floor/reference.
+- Primary metric per target: checkerboard4 = in-support; gaussians25 = mode coverage; pinwheel5 = in-support.
+  Exact W2 is the secondary structural metric.
+- Informative instances: checkerboard4 w16/w64, gaussians25 w16/w64, pinwheel5 w16. Pinwheel5 w64 is secondary.
+- Arms: `independent`, `w2`, `w2_pool`, `mac_topk` (random and W2 base, lambda 0.02/0.08), `mac_full`,
+  `learned_cost_128` (linear), `learned_cost_mlp_128`, `learned_cost_control`. Skip the 1024-pool learned-cost arms.
+- Learned-cost plan: 128-point pool, 50 unrolled Sinkhorn iterations, relative reg 0.1, Adam lr 1e-3, penalties
+  1e-3 and 1e-2, E normalized to zero mean/unit sd; flow batch remains 256 by sampling rows from the plan with
+  replacement.
+- MAC: k=0.3, lambda 0.02/0.08, one-epoch random warm-up (32 steps); error at t=0 and t=1 with the EMA model under
+  stop-gradient; selected pairs have weight 1+lambda.
+- Decision: at NFE 4, a method helps if it improves the primary metric over the best of `w2`/`w2_pool` by more than
+  max(2 SEM, 0.05 absolute for fractions, 5% relative for W2) in at least 4/5 seeds. A learned cost must also beat
+  `learned_cost_control`. No tuning after results.
+
+The original gate rule below is retained for provenance; the amendment supersedes its stop disposition.
 
 ## Targets
 
