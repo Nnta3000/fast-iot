@@ -49,6 +49,19 @@ Every `(target, width, seed, arm)` writes its own `records.json` and `done.json`
 1,000 steps. Killing the process loses at most one save interval, not the whole gate. Outputs are under
 `experiments/out/flow_matching_headroom/level0_gate/`.
 
+The **2026-12-01 amendment** reclassifies the gate as inconclusive for MAC/learned costs and runs Section 4 on the
+same six instances with structural metrics. The report is `LEVEL0_GATE_REPORT.md`; the protocol is
+`LEVEL0_PROTOCOL.md`.
+
+```bash
+python -m experiments.studies.flow_matching_headroom.level0_section4 --run
+python -m experiments.studies.flow_matching_headroom.level0_section4_report
+python -m experiments.studies.flow_matching_headroom.level0_section4_plots
+```
+
+Section 4 outputs are under `experiments/out/flow_matching_headroom/level0_section4/`; the same per-run
+`done.json`/`state.pt` resume discipline applies.
+
 ## Stage 0 — toys (minutes)
 
 Targets and protocol are the v2 flow-matching study's: 8-Gaussians and two-moons (10 seeds), mixture d = 8 (5 seeds),

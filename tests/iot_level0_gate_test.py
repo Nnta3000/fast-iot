@@ -7,6 +7,7 @@ import torch
 
 from experiments.studies.flow_matching_headroom import level0_gate as gate
 from experiments.studies.flow_matching_headroom import level0_metrics as metrics
+from experiments.studies.flow_matching_headroom import level0_section4 as section4
 
 
 def test_targets_are_finite_and_in_support() -> None:
@@ -67,3 +68,21 @@ def test_checkerboard_support_rejects_a_white_square_centre() -> None:
     point = np.asarray([[-1.5, -0.5]], dtype=np.float64)  # cell (0, 2): white
     in_support, coverage, covered = metrics.support(point, "checkerboard4")
     assert in_support == 0.0 and coverage == 0.0 and covered == 0
+
+
+def test_learned_costs_start_at_w2() -> None:
+    """EN: linear and residual-MLP costs are exactly squared Euclidean at initialisation. CN: 初始时线性与 MLP 代价都等于平方欧氏。"""
+    torch.manual_seed(0)
+    x0 = torch.randn(8, 2)
+    x1 = torch.randn(8, 2)
+    reference = ((x0[:, None, :] - x1[None, :, :]) ** 2).sum(-1)
+    assert torch.allclose(section4.LinearCost()(x0, x1), reference)
+    assert torch.allclose(section4.MlpCost()(x0, x1), reference)
+
+
+def test_learned_sinkhorn_is_normalised() -> None:
+    """EN: the differentiable Sinkhorn plan has unit mass. CN: 可微 Sinkhorn 计划总质量为 1。"""
+    torch.manual_seed(0)
+    plan = section4._sinkhorn_grad(torch.randn(16, 16), rel_reg=0.1, iters=50)
+    assert torch.isfinite(plan).all()
+    assert abs(float(plan.sum()) - 1.0) < 1e-2
