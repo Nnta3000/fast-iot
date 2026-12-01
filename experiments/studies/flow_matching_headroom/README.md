@@ -31,6 +31,24 @@ only and writes nothing to the tables.
 writes `experiments/out/flow_matching_headroom/stage0_mac_eval/records.json`, which `analyse.py` merges
 automatically.
 
+## Level 0 gate — frozen 2-D protocol (2026-11-30)
+
+The new gate is separate from the Stage 0 toys. It uses three new 2-D targets (`checkerboard4`, `gaussians25`,
+`pinwheel5`), widths 16/64, five paired seeds and four gate arms (`independent`, exact `w2`, `w2_pool`, `reflow`).
+The exact protocol and gate rule are in `LEVEL0_PROTOCOL.md`; the implementation is `level0_gate.py`; the completed
+gate table and verdict are in `LEVEL0_GATE_REPORT.md` (**no instance passed; Section 4 was not run**).
+
+```bash
+# run / resume the gate; completed runs are skipped and unfinished runs resume from state.pt
+python -m experiments.studies.flow_matching_headroom.level0_gate --run
+python -m experiments.studies.flow_matching_headroom.level0_gate --analyse
+python -m experiments.studies.flow_matching_headroom.level0_report
+```
+
+Every `(target, width, seed, arm)` writes its own `records.json` and `done.json`; training saves `state.pt` every
+1,000 steps. Killing the process loses at most one save interval, not the whole gate. Outputs are under
+`experiments/out/flow_matching_headroom/level0_gate/`.
+
 ## Stage 0 — toys (minutes)
 
 Targets and protocol are the v2 flow-matching study's: 8-Gaussians and two-moons (10 seeds), mixture d = 8 (5 seeds),
