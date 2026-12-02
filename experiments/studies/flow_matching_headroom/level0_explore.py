@@ -296,7 +296,8 @@ def stopping() -> None:
     lines = ["# Post-gaussians stopping rule", "",
              "For each model-aligned arm and width, count seeds where the arm improves at least one of in-support or "
              "coverage **and** exact W2 over the per-seed best of `w2`/`w2_pool`, at NFE4, both strictly >0. "
-             "The rule says stop if no arm reaches 3/5 on either width.", "",
+             "The rule says stop if no arm reaches 3/5 on either width. Control arms are diagnostics, not candidate "
+             "methods, and are excluded from this check.", "",
              "| target | width | arm | struct improved | exact improved | both |", "| --- | ---: | --- | ---: | ---: | ---: |"]
     any_pass = False
     for name in ("checkerboard4", "gaussians25"):
@@ -305,6 +306,8 @@ def stopping() -> None:
             if len(seeds) < 5:
                 continue
             for arm in MODELLED:
+                if "control" in arm:
+                    continue
                 if not all((name, width, arm, seed) in table for seed in seeds):
                     continue
                 struct = exact = both = 0

@@ -436,7 +436,7 @@ def _train(name: str, width: int, seed: int, spec: ArmSpec, device: str, log_pat
         start, method_saved, stats_saved = _load_state(state_path, state, spec)
         stats.update(stats_saved)
         if isinstance(method_saved.get("generator_state"), torch.Tensor) and generator is not None:
-            generator.set_state(method_saved["generator_state"].to(device))
+            generator.set_state(method_saved["generator_state"])
         _append_log(log_path, f"resume {name} w{width} s{seed} {spec.name} at {start}")
     model = state["model"].to(device)
     optimiser = state["optimiser"]
