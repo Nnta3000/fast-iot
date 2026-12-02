@@ -95,6 +95,10 @@ checkerboard w64, learned MLP 1e-2 5/5 on checkerboard w16) have **0/5** exact-W
 - `LEVEL0_SECTION4_LEARNED.md` — learned-cost drift/entropy/agreement.
 - `LEVEL0_SECTION4_OCCUPANCY.md`, `LEVEL0_SECTION4_OCCUPANCY.csv` — per-region occupancy.
 - `LEVEL0_SECTION4_STOPPING_RULE.md` — stopping-rule table.
+- Visual grids: `experiments/out/flow_matching_headroom/level0_section4/figures/` — four 14-arm × NFE 1/2/4/8/32
+  grids at seed 0 (`Level0Section4_*`), with captions and per-point CSVs under `figures/metadata/`. The earlier gate
+  grids (`Level0Gate_*`, 4 arms × NFE 1/2/4/8) remain under
+  `experiments/out/flow_matching_headroom/level0_gate/figures/`, including both pinwheel widths.
 - Generated outputs: `experiments/out/flow_matching_headroom/level0_section4/`.
 - Code: `level0_section4.py`, `level0_section4_report.py`, `level0_explore.py`, `level0_metrics.py`.
 - No CIFAR, HELLO, inverse-OT, Level 1 or Level 2 claim is made.

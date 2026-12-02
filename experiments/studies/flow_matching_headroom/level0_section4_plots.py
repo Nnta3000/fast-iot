@@ -100,10 +100,22 @@ def _figure(name: str, width: int) -> None:
     print(f"wrote {image}, {csv_path}, {caption}")
 
 
+def _has_all(name: str, width: int) -> bool:
+    """EN: every arm has a checkpoint. CN: 每个臂都有 checkpoint。"""
+    for arm in NAMES:
+        base = GATE if arm in ("independent", "w2", "w2_pool") else OUT
+        if not (base / "runs" / f"{name}_w{width}_s{SEED}_{arm}" / "state.pt").exists():
+            return False
+    return True
+
+
 def main() -> int:
     """EN: entry point. CN: 入口。"""
     for name in TARGETS:
         for width in WIDTHS:
+            if not _has_all(name, width):
+                print(f"skip {name} w{width}: not all 14 arms were trained")
+                continue
             _figure(name, width)
     return 0
 
