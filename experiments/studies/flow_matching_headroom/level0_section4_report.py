@@ -11,6 +11,7 @@ CN: **修订版 Level 0 Section 4 报告。** 逐 seed 结构指标、配对判�
 from __future__ import annotations
 
 import json
+import csv
 import math
 from pathlib import Path
 
@@ -79,6 +80,18 @@ def main() -> int:
     if not done:
         raise SystemExit(f"no completed runs under {OUT}")
     table: dict[tuple[str, int, str, int], dict[str, object]] = {_key(payload): payload for payload in done}
+    per_seed = OUT / "section4_per_seed.csv"
+    with per_seed.open("w", newline="", encoding="utf-8") as handle:
+        writer = csv.writer(handle)
+        writer.writerow(["target", "width", "arm", "seed", "nfe", "in_support", "coverage", "exact_w2",
+                         "sliced_w2", "straightness"])
+        for payload in done:
+            config = payload["config"]
+            for row in payload["rows"]:  # type: ignore[index]
+                writer.writerow([config["dataset"], config["width"], config["arm"], config["seed"],
+                                 int(row["nfe"]), row["in_support"], row["coverage"], row["exact_w2"],
+                                 row["sliced_w2"], row["straightness"]])
+    print(f"wrote {per_seed}")
     lines: list[str] = [
         "# Section 4 report — amended Level 0",
         "",

@@ -60,7 +60,9 @@ python -m experiments.studies.flow_matching_headroom.level0_section4_plots
 ```
 
 Section 4 outputs are under `experiments/out/flow_matching_headroom/level0_section4/`; the same per-run
-`done.json`/`state.pt` resume discipline applies.
+`done.json`/`state.pt` resume discipline applies. The completed frozen verdict, EXPLORATORY tables, per-region
+occupancy and stopping-rule result are in `LEVEL0_SECTION4_REPORT.md`. The study stopped after gaussians25 w64;
+pinwheel5 was not trained.
 
 ## Stage 0 — toys (minutes)
 
