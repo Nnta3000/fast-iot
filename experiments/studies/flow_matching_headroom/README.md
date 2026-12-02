@@ -5,6 +5,24 @@ learning or HELLO-based learning is implemented or claimed. The question: for pl
 coupling of noise and data, does a coupling that uses the model's own behaviour improve few-step quality enough, at
 equal training cost, to justify learning a cost with inverse OT later?
 
+
+## Slide figures (Level 0 Section 4)
+
+Three slide-ready figures are built from the saved CSVs only — no training and no resampling:
+
+```bash
+python -m experiments.studies.flow_matching_headroom.level0_slides
+```
+
+- **F1 trade-off** — change in exact W2 against change in the primary metric at NFE 4; the "improves both"
+  quadrant is empty.
+- **F2 NFE curves** — primary metric and exact W2 against NFE (1–32), NFE 4 marked.
+- **F3 artefacts** — checkerboard4 w16 sample strip at NFE 1/2/4/8 for four arms, redrawn from the saved
+  per-point coordinates.
+
+PNG and PDF land in `experiments/out/flow_matching_headroom/section4_slides/`; captions and the exact numbers
+behind each figure are committed in `slides/`.
+
 ## Visuals: the plans and the clouds
 
 Two scripts make the coupling visible; neither trains anything new.
