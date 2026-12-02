@@ -56,7 +56,7 @@ from experiments.benchmarks.instances import (  # noqa: E402
 )
 
 PINNED_THREADS: tuple[int, int, int] = (8, 8, 8)
-LOCK_PATH = _REPO_ROOT / "experiments" / "benchmark" / ".cpu_lock"
+LOCK_PATH = _REPO_ROOT / "experiments" / "benchmarks" / ".cpu_lock"
 
 
 @dataclass(frozen=True)
