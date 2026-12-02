@@ -6,8 +6,8 @@
 > `current/SERVER_TESTS_REPORT.md`.
 
 **Study 2.** Backing data:
-`iot_experiments/studies/synthetic/marginals/out/marginals_n800.{json,csv}` (git-ignored), from
-`iot_experiments/studies/synthetic/marginals/run.py`.
+`experiments/studies/iot/synthetic/marginals/out/marginals_n800.{json,csv}` (git-ignored), from
+`experiments/studies/iot/synthetic/marginals/run.py`.
 
 ## Config
 - families `diagonal` (K=4), `quadratic` (K=10), `lowrank` (K=8);

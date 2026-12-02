@@ -18,14 +18,14 @@ same geometry**?
 ## Run
 
 ```bash
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.t1t2.geometry.run \
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.t1t2.geometry.run \
   --ks 64 128 --ms 100 300 --geometries G2 G3 --arms cosine learned --draws 0 1 2
 ```
 
 The `reproduce.py` gate is run before trusting a refactor:
 
 ```bash
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.t1t2.geometry.reproduce
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.t1t2.geometry.reproduce
 ```
 
 ## Outputs and report

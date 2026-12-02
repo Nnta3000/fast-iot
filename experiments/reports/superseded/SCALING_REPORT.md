@@ -6,9 +6,9 @@
 > `current/SERVER_TESTS_REPORT.md`.
 
 **Study 1.** Backing data:
-`iot_experiments/studies/synthetic/scaling/out/quadratic_gmm.{json,csv}` and
+`experiments/studies/iot/synthetic/scaling/out/quadratic_gmm.{json,csv}` and
 `.../quadratic_gmm_ksweep.{json,csv}` (git-ignored), produced by
-`iot_experiments/studies/synthetic/scaling/run.py` and summarised by
+`experiments/studies/iot/synthetic/scaling/run.py` and summarised by
 `.../analyse.py`.
 
 ## Config

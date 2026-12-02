@@ -16,10 +16,10 @@ choice (`?lang=zh` works too). No page is hand-written and no report was moved.
 
 Every leaf study directory now has a `README.md` that owns the **local** material: status, question,
 entry points, run command, output/record path, and a link to the citable report. New:
-`studies/real/synthrad/`, `studies/real/t1t2/{geometry,pool,nmi,entropic_vs_relaxed}/`,
-`studies/synthetic/methods/`, `benchmarks/`, `harness/`. The study ↔ report map (including the
+`studies/iot/real/synthrad/`, `studies/iot/real/t1t2/{geometry,pool,nmi,entropic_vs_relaxed}/`,
+`studies/iot/synthetic/methods/`, `benchmarks/`, `harness/`. The study ↔ report map (including the
 report-only NSR/E5 lines and the four studies that are their own canonical report) is now in
-`iot_experiments/README.md`; `reports/README.md` §1 points at it. FAUST's study README was reduced
+`experiments/README.md`; `reports/README.md` §1 points at it. FAUST's study README was reduced
 to the driver map + local memory/harness notes; its measurements live only in the reports. No
 report or record was moved.
 
@@ -28,7 +28,7 @@ report or record was moved.
 A full read-only audit of the inverse-OT Markdown (excluding `legacy/`) found the claim layer, not
 the report bodies, out of date. Fixed: every code/report path in `AGENTS.md` §6/§7.1,
 `benchmarks/PROTOCOL.md`, the three synthetic study READMEs, the FAUST study README, the component
-reproduce commands, and the top-level `iot_experiments/README.md` running instructions (all now
+reproduce commands, and the top-level `experiments/README.md` running instructions (all now
 resolve; no `dpm-inverse-ot` or `benchmark/` singular paths). Removed ordering-induced false claims:
 "no figure has a caption" in `README.md`/`INVENTORY.md`/`EXPERIMENTS.md` (captions exist since
 11-13), `EXPERIMENTS.md` "41 entries in five groups" (55 in seven), `INVENTORY.md`'s "STATE does not

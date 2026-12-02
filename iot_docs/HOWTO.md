@@ -59,7 +59,7 @@ the pages when a source file changes. Running `python iot_docs/generate.py` alon
 Edit the source file; never edit `iot_docs/content/` (it is deleted and rebuilt).
 
 - A new study: add `studies/<axis>/<study>/README.md`; it appears under **Studies** automatically.
-- A new report: add it under `iot_experiments/reports/current/`; it appears under **Reports**.
+- A new report: add it under `experiments/reports/current/`; it appears under **Reports**.
 - A new module: add `src/iot/<package>/<module>.py`; its docstrings appear in the matching API page.
 - A new section: add a root to `_pages()` in `generate.py` and a numeric prefix in the slug.
 

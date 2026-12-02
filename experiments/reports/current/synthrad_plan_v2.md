@@ -1,7 +1,7 @@
 # SynthRAD brain — evaluation protocol v2 (agreed 2026-10-28)
 
 **Status: CURRENT (protocol only).** Supersedes the proxy-metric gate.
-**Driver:** `iot_experiments/studies/real/synthrad/v2_run.py`; **record:** `iot_experiments/out/records/synthrad_probe/`. Written down so the protocol survives context loss.
+**Driver:** `experiments/studies/iot/real/synthrad/v2_run.py`; **record:** `experiments/out/records/synthrad_probe/`. Written down so the protocol survives context loss.
 
 ## Why the change
 

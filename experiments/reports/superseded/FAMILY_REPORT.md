@@ -5,9 +5,9 @@
 > path (quadratic base) see `current/SERVER_TESTS_REPORT.md`.
 
 **Study 3.** Backing data:
-`studies/synthetic/families/out/families_gmm.{json,csv}`, `.../psd_gmm.{json,csv}`,
+`studies/iot/synthetic/families/out/families_gmm.{json,csv}`, `.../psd_gmm.{json,csv}`,
 `.../psd_uniform.{json,csv}` (git-ignored), from
-`iot_experiments/studies/synthetic/families/run.py`.
+`experiments/studies/iot/synthetic/families/run.py`.
 
 `bilinear-signed` is **excluded**: `0∈Θ` makes feasibility trivial, so only max-margin is
 meaningful. It is a documented structural trap, not a test of the solver.

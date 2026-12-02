@@ -175,17 +175,9 @@ resolution ladder shows that 16×16 is not where this problem is hardest.
 `.../metric_baseline/metric_baseline_g16.json` (§4 objectives),
 `.../pair_score/pair_score_g16.json` (§4 pairwise, diagnostics mis-recorded — see §7.1),
 `.../contact_sheet/contact_sheet_top8.png` (§5).
-<<<<<<< HEAD:experiments/reports/current/REAL_PAIRS_REPORT.md
-**Provenance gap.** The `pool_emd` JSON and the four drivers
-(`pool_emd2`, `metric_baseline`, `pair_score`, `regret_gate_matrix`) are not in the tree: the report
-predates the `studies/` reorg and the generating JSON was never committed. The numbers are retained
-as a record of what was run, but they are not reproducible from a clone; see
-`reports/README.md` §3. The solver paths are now `src/iot/relaxed/{master_regret,loop_regret}.py`.
-=======
 
 **Provenance gap.** The `pool_emd` JSON and the four drivers
 (`pool_emd2`, `metric_baseline`, `pair_score`, `regret_gate_matrix`) are not in the tree: the report
 predates the `studies/` reorg and the generating JSON was never committed. The numbers are retained
 as a record of what was run, but they are not reproducible from a clone; see
 `reports/README.md` §3. The solver paths are now `src/iot/relaxed/{master_regret,loop_regret}.py`.
->>>>>>> 9e44cad (docs: reconcile reports with records and remove stale claims):iot_experiments/reports/current/REAL_PAIRS_REPORT.md

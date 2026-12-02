@@ -40,14 +40,14 @@ against another method.
 
 ```bash
 # the protocol and split
-PYTHONPATH=. .venv/bin/python -m iot_experiments.studies.real.synthrad.split_v2
+PYTHONPATH=. .venv/bin/python -m experiments.studies.iot.real.synthrad.split_v2
 
 # pair recovery (needs data/ and CUDA; ~7 GB peak with features)
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.synthrad.v2_run
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.synthrad.v2_run
 
 # solver checks
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.synthrad.phase_b --m 300
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.synthrad.phase_c --ms 600 2000
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.synthrad.phase_b --m 300
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.synthrad.phase_c --ms 600 2000
 ```
 
 ## Outputs

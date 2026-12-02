@@ -1,7 +1,7 @@
 # SynthRAD brain: pair recovery against ground truth
 
 **Status: CURRENT (2026-10-27).**
-**Driver:** `iot_experiments/studies/real/synthrad/recovery.py` / `v2_run.py`; **record:** `iot_experiments/out/records/synthrad_probe/`.
+**Driver:** `experiments/studies/iot/real/synthrad/recovery.py` / `v2_run.py`; **record:** `experiments/out/records/synthrad_probe/`.
 Data: `data/Task1/brain`, probe patients only. The reserved test set was
 not touched.
 

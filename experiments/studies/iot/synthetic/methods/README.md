@@ -22,10 +22,10 @@ refer to them, not because they produce current results. The current exact/relax
 
 ```bash
 # e0 requires no unknown (f, g) and is the quickest sanity check
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.synthetic.methods.exact.e0_fixed_fg
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.synthetic.methods.exact.e0_fixed_fg
 
 # the two comparison drivers take their own configuration; read their docstrings
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.synthetic.methods.exact.inverse_ot_method_comparison --help
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.synthetic.methods.exact.inverse_ot_method_comparison --help
 ```
 
 Output goes to `experiments/studies/iot/synthetic/methods/exact/out/` (git-ignored).

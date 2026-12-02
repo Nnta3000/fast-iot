@@ -49,8 +49,8 @@ status and the "which verdict wins" order.
 ### 2.2 Real data — T1/T2 pairs (`current/`)
 
 Four studies are their **own canonical report** and are not duplicated here:
-`studies/real/t1t2/metric_learning/README.md`, `studies/real/t1t2/entropic_metric/README.md`,
-`studies/related/inverse_cost_recovery/README.md`, `studies/related/nyc_taxi/README.md`. The study
+`studies/iot/real/t1t2/metric_learning/README.md`, `studies/iot/real/t1t2/entropic_metric/README.md`,
+`studies/iot/synthetic/inverse_cost_recovery/README.md`, `studies/iot/real/nyc_taxi/README.md`. The study
 and report rows below cover the studies whose results live in this folder.
 
 | report | data | question | state | record |

@@ -5,7 +5,7 @@
 > constraint-generation loop. For GPU results on the target path see
 > `current/SERVER_TESTS_REPORT.md`.
 
-**Record:** `iot_experiments/out/hello_scan/hello_solver.json` (absent; see `reports/README.md` §3). **Driver:** `iot_experiments/benchmarks/hello_solver_benchmark.py`.
+**Record:** `experiments/out/hello_scan/hello_solver.json` (absent; see `reports/README.md` §3). **Driver:** `experiments/benchmarks/hello_solver_benchmark.py`.
 
 `src/iot/generators/hello_solver.py` exposes
 `make_hello_solver(problem, device=...)`, an optional `ExactPlanSolver` for the subgradient /

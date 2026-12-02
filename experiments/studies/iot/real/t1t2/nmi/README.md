@@ -23,10 +23,10 @@ Hungarian **and** exact EMD; `pair_acc` is the fraction joining the same subject
 ## Run
 
 ```bash
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.t1t2.nmi.run \
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.t1t2.nmi.run \
   --ks 256 --ms 300 --draws 0 1 2 --solver cupdlpx
 
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.t1t2.nmi.robustness
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.t1t2.nmi.robustness
 ```
 
 ## Reports and records

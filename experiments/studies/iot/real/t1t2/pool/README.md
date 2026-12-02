@@ -14,7 +14,7 @@ bug: shuffled column ids instead of `argsort(perm)`).
 ## Entry point and run
 
 ```bash
-PYTHONPATH=. .venv/bin/python -u -m iot_experiments.studies.real.t1t2.pool.run \
+PYTHONPATH=. .venv/bin/python -u -m experiments.studies.iot.real.t1t2.pool.run \
   --ks 256 --ms 100 300 --draws 0 1 2
 ```
 

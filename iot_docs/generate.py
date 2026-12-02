@@ -57,9 +57,9 @@ def _pages() -> list[Page]:
 
     fixed = [
         ("AGENTS.md", "content/00_contract.md"),
-        ("iot_experiments/README.md", "content/10_overview.md"),
-        ("iot_experiments/scripts/README.md", "content/70_scripts.md"),
-        ("iot_experiments/harness/README.md", "content/55_harness.md"),
+        ("experiments/README.md", "content/10_overview.md"),
+        ("experiments/scripts/README.md", "content/70_scripts.md"),
+        ("experiments/harness/README.md", "content/55_harness.md"),
         ("data/README.md", "content/80_support/data.md"),
         ("cache/README.md", "content/80_support/cache.md"),
     ]
@@ -67,7 +67,7 @@ def _pages() -> list[Page]:
         if (ROOT / source).is_file():
             add(Page(ROOT / source, slug))
 
-    reports = ROOT / "iot_experiments" / "reports"
+    reports = ROOT / "experiments" / "reports"
     for path in sorted(reports.rglob("*.md")):
         if "legacy" in path.parts:
             continue
@@ -78,7 +78,7 @@ def _pages() -> list[Page]:
             name = str(rel).replace(os.sep, "/").replace("README.md", "00_index.md")
         add(Page(path, f"content/20_reports/{name}"))
 
-    studies = ROOT / "iot_experiments" / "studies"
+    studies = ROOT / "experiments" / "studies"
     for path in sorted(studies.rglob("README.md")):
         rel = path.relative_to(studies)
         if rel.name != "README.md" or len(rel.parts) < 2:
@@ -86,16 +86,16 @@ def _pages() -> list[Page]:
         slug = rel.parent.as_posix()
         add(Page(path, f"content/30_studies/{slug}.md"))
 
-    for path in sorted((ROOT / "iot_experiments" / "notes").glob("*.md")):
+    for path in sorted((ROOT / "experiments" / "notes").glob("*.md")):
         add(Page(path, f"content/40_notes/{path.name}"))
 
-    benchmarks = ROOT / "iot_experiments" / "benchmarks"
+    benchmarks = ROOT / "experiments" / "benchmarks"
     for name, slug in (("README.md", "00_index.md"), ("PROTOCOL.md", "01_protocol.md")):
         path = benchmarks / name
         if path.is_file():
             add(Page(path, f"content/50_benchmarks/{slug}"))
 
-    figures = ROOT / "iot_experiments" / "figures"
+    figures = ROOT / "experiments" / "figures"
     for name, slug in (("README.md", "00_index.md"), ("FIGURE_STYLE.md", "01_style.md")):
         path = figures / name
         if path.is_file():

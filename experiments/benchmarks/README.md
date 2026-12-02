@@ -28,8 +28,8 @@ exists so two methods (exact loop vs gradient/entropic) see byte-identical insta
 
 ```bash
 # the exact arm imports the solver; the gradient arm is this package
-PYTHONPATH=. .venv/bin/python -m iot_experiments.benchmarks.runner --help
-PYTHONPATH=. .venv/bin/python -m iot_experiments.benchmarks.cupdlpx_master_benchmark --help
+PYTHONPATH=. .venv/bin/python -m experiments.benchmarks.runner --help
+PYTHONPATH=. .venv/bin/python -m experiments.benchmarks.cupdlpx_master_benchmark --help
 ```
 
 ## Records
