@@ -21,7 +21,9 @@ python -m experiments.studies.flow_matching_headroom.level0_slides
   per-point coordinates.
 
 PNG and PDF land in `experiments/out/flow_matching_headroom/section4_slides/`; captions and the exact numbers
-behind each figure are committed in `slides/`.
+behind each figure are committed in `slides/`. F3's per-point coordinates are tracked in
+`slides/S4F3_coordinates_checkerboard4_w16.csv`; if that file is ever missing, `--regenerate-coordinates`
+re-samples it from the saved checkpoints (inference only, no training).
 
 ## Visuals: the plans and the clouds
 

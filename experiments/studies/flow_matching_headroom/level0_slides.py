@@ -35,7 +35,14 @@ import matplotlib.pyplot as plt  # noqa: E402
 import numpy as np  # noqa: E402
 
 PER_SEED = Path("experiments/studies/flow_matching_headroom/LEVEL0_SECTION4_PER_SEED.csv")
+# CN: F3 的坐标必须是**可跟踪**的输入；`experiments/out/` 会被清掉，旧路径只是回退。
+# EN: F3's coordinates must be a **tracked** input; `experiments/out/` gets wiped, the old path is only a fallback.
+SAMPLES_TRACKED = Path("experiments/studies/flow_matching_headroom/slides/S4F3_coordinates_checkerboard4_w16.csv")
 SAMPLE_DIR = Path("experiments/out/flow_matching_headroom/level0_section4/figures/metadata")
+GATE_RUNS = Path("experiments/out/flow_matching_headroom/level0_gate/runs")
+SECTION4_RUNS = Path("experiments/out/flow_matching_headroom/level0_section4/runs")
+F3_ARMS = ("independent", "w2_pool", "mac_full", "learned_cost_mlp_128_p1e-2")
+F3_NFE = (1, 2, 4, 8)
 OUT = Path("experiments/out/flow_matching_headroom/section4_slides")
 META = Path("experiments/studies/flow_matching_headroom/slides")
 
@@ -284,12 +291,61 @@ def _rows_for(records: list[dict[str, str]], instance: tuple[str, str], arm: str
     return {key: {"primary": value["primary"], "exact_w2": value["exact_w2"]} for key, value in base.items()}
 
 
-def figure3() -> None:
+def _sample_rows(regenerate: bool) -> list[dict[str, str]]:
+    """
+    EN: F3's coordinates: the tracked slim CSV if present, otherwise the old per-point export, otherwise recompute
+        from the saved checkpoints (sampling only, no training) and write the tracked CSV.
+    CN: F3 的坐标：优先读已跟踪的精简 CSV，其次旧导出，最后从 checkpoint 重新采样（只推理、不训练）并写出精简 CSV。
+    """
+    if SAMPLES_TRACKED.is_file() and not regenerate:
+        with SAMPLES_TRACKED.open(encoding="utf-8") as handle:
+            print(f"coordinates: {SAMPLES_TRACKED}")
+            return list(csv.DictReader(handle))
+    legacy = SAMPLE_DIR / "Level0Section4_checkerboard4_w16.csv"
+    if legacy.is_file() and not regenerate:
+        with legacy.open(encoding="utf-8") as handle:
+            print(f"coordinates: {legacy} (legacy export)")
+            return list(csv.DictReader(handle))
+
+    import torch
+
+    from experiments.studies.flow_matching.run import VelocityMLP, _rollout
+    from experiments.studies.flow_matching_headroom.level0_gate import target
+
+    real = target("checkerboard4", 1024, 30001)
+    out: list[dict[str, str]] = [
+        {"arm": "all", "nfe": str(nfe), "kind": "real", "x": f"{x:.7f}", "y": f"{y:.7f}"}
+        for nfe in F3_NFE for x, y in real]
+    for arm in F3_ARMS:
+        stem = f"checkerboard4_w16_s0_{arm}"
+        path = (GATE_RUNS if arm in ("independent", "w2", "w2_pool") else SECTION4_RUNS) / stem / "state.pt"
+        if not path.is_file():
+            raise SystemExit(f"missing checkpoint: {path}")
+        payload = torch.load(path, map_location="cpu", weights_only=False)
+        model = VelocityMLP(dim=2, hidden=16)
+        model.load_state_dict(payload["ema"])
+        model.eval()
+        for nfe in F3_NFE:
+            samples, _ = _rollout(model, nfe=nfe, sampler="euler", device="cpu", seed=1, points=1024)
+            out.extend({"arm": arm, "nfe": str(nfe), "kind": "generated",
+                        "x": f"{x:.7f}", "y": f"{y:.7f}"} for x, y in samples)
+        print(f"sampled {arm}: {len(F3_NFE)} NFEs")
+    SAMPLES_TRACKED.parent.mkdir(parents=True, exist_ok=True)
+    with SAMPLES_TRACKED.open("w", encoding="utf-8", newline="") as handle:
+        writer = csv.DictWriter(handle, fieldnames=["arm", "nfe", "kind", "x", "y"])
+        writer.writeheader()
+        writer.writerows(out)
+    print(f"wrote {SAMPLES_TRACKED} ({len(out)} rows)")
+    return out
+
+
+def figure3(*, regenerate: bool = False) -> None:
     """EN: **Figure 3** -- checkerboard4 w16, seed 0: four arms by four NFEs, redrawn from saved sample coordinates.
         CN: 图 3：checkerboard4 w16 seed 0，四臂 × 四个 NFE，用已保存的坐标重画。"""
-    source = SAMPLE_DIR / "Level0Section4_checkerboard4_w16.csv"
-    with source.open(encoding="utf-8") as handle:
-        rows = list(csv.DictReader(handle))
+    rows = _sample_rows(regenerate)
+    if rows and "target" in rows[0]:
+        rows = [{"arm": "all" if row["arm"] == "independent" and row["kind"] == "real" else row["arm"],
+                 "nfe": row["nfe"], "kind": row["kind"], "x": row["x"], "y": row["y"]} for row in rows]
     wanted = (("independent", "independent"), ("w2_pool", "best baseline"), ("mac_full", "MAC full"),
               ("learned_cost_mlp_128_p1e-2", "learned MLP 1e-2"))
     nfes = (1, 2, 4, 8)
@@ -301,10 +357,9 @@ def figure3() -> None:
         ("learned_cost_mlp_128_p1e-2", 4): "outline artefacts",
     }
     for r, (arm, label) in enumerate(wanted):
-        generated = {(int(row["nfe"])): row for row in rows}
         for c, nfe in enumerate(nfes):
             ax = axes[r, c]
-            real = [row for row in rows if row["arm"] == arm and int(row["nfe"]) == nfe and row["kind"] == "real"]
+            real = [row for row in rows if row["arm"] == "all" and int(row["nfe"]) == nfe and row["kind"] == "real"]
             gen = [row for row in rows if row["arm"] == arm and int(row["nfe"]) == nfe and row["kind"] == "generated"]
             ax.scatter([float(row["x"]) for row in real], [float(row["y"]) for row in real], s=2.6,
                        color="#dcdcdc", alpha=0.9, linewidths=0, zorder=0)
@@ -337,7 +392,7 @@ def figure3() -> None:
     for arm, label in wanted:
         for nfe in nfes:
             gen = sum(1 for row in rows if row["arm"] == arm and int(row["nfe"]) == nfe and row["kind"] == "generated")
-            real = sum(1 for row in rows if row["arm"] == arm and int(row["nfe"]) == nfe and row["kind"] == "real")
+            real = sum(1 for row in rows if row["arm"] == "all" and int(row["nfe"]) == nfe and row["kind"] == "real")
             match = [row for row in metrics if row["target"] == "checkerboard4" and row["width"] == "16"
                      and row["arm"] == arm and int(row["nfe"]) == nfe and int(row["seed"]) == 0]
             w2 = match[0]["exact_w2"] if match else ""
@@ -357,13 +412,19 @@ def figure3() -> None:
     print(f"figure3 -> {png} | {pdf}")
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """EN: entry point. CN: 入口。"""
+    import argparse
+
+    parser = argparse.ArgumentParser(description="Level 0 Section 4 slide figures")
+    parser.add_argument("--regenerate-coordinates", action="store_true",
+                        help="resample F3's coordinates from the checkpoints")
+    args = parser.parse_args(argv)
     _style()
     records = _rows()
     figure1(records)
     figure2(records)
-    figure3()
+    figure3(regenerate=args.regenerate_coordinates)
     return 0
 
 
