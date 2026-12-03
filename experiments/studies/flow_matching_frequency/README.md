@@ -1,6 +1,6 @@
 # flow_matching_frequency — E2 toy, instrumented for E3
 
-**Status: E2 toy implementation and run (2026-12).** This study tests whether a fixed linear
+**Status: E2 toy run complete; both gates fail (2026-12).** This study tests whether a fixed linear
 frequency-weighted W2 cost improves noise-to-image coupling over pixel W2, and saves the couplings and
 sample clouds so E3's `D1`/`D2` diagnostics can be computed from the same runs.
 
