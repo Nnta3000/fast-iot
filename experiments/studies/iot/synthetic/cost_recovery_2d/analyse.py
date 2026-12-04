@@ -90,15 +90,22 @@ def main() -> int:
                     report.append(f"| {family} | sinkhorn | {estimator} | {eps:g} | {cell['n']:.0f} | "
                                   f"{cell['cost']:.3f}±{cell['cost_sem']:.3f} | {cell['plan']:.3f}±{cell['plan_sem']:.3f} | "
                                   f"{cell['obs']:.3f} | {cell['recovered']:.2f} |")
-    report += ["", "## Family B member selection (E2)", "",
-               "| p | eps | selected true fraction | mean cost error |", "| ---: | ---: | ---: | ---: |"]
-    for p in (0.5, 1.0, 1.5, 2.0, 3.0, 4.0):
-        for eps in EPS:
-            subset = [row for row in rows if row["family"] == "B" and abs(float(row["p"]) - p) < 1e-12
-                      and row["estimator"] == "E2" and abs(float(row["eps"]) - eps) < 1e-12]
-            if subset:
-                report.append(f"| {p:g} | {eps:g} | {_mean([float(r['selected_true']) for r in subset]):.2f} | "
-                              f"{_mean([float(r['cost_rel_scaled']) for r in subset]):.3f} |")
+    report += ["", "## Family B member selection", "",
+               "| estimator | p | observation | eps | selected true | selected member |", "| --- | ---: | --- | ---: | ---: | --- |"]
+    for estimator in ("E1", "E2"):
+        for p in (0.5, 1.0, 1.5, 2.0, 3.0, 4.0):
+            for observation in ("exact", "sinkhorn"):
+                eps_values = [None] if observation == "exact" else list(EPS)
+                for eps in eps_values:
+                    subset = [row for row in rows if row["family"] == "B" and abs(float(row["p"]) - p) < 1e-12
+                              and row["estimator"] == estimator and row["observation"] == observation]
+                    if eps is not None:
+                        subset = [row for row in subset if abs(float(row["eps"]) - eps) < 1e-12]
+                    if subset:
+                        member = _mean([float(r["selected_member"]) for r in subset])
+                        report.append(f"| {estimator} | {p:g} | {observation} | "
+                                      f"{'—' if eps is None else f'{eps:g}'} | "
+                                      f"{_mean([float(r['selected_true']) for r in subset]):.2f} | {member:.2f} |")
     report += ["", "## Double-centred ranks", "",
                "- Family A: **3** feature columns (dx², dxdy, dy²), rank 3; trace normalization leaves two effective "
                "shape parameters.",
