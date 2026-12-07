@@ -19,7 +19,7 @@ Experiments answer two different kinds of question, and the directories say whic
 
 | directory | data | question |
 |---|---|---|
-| **`studies/iot/real/`** | **real data** (T1/T2 MRI, SynthRAD MR/CT, FAUST, NYC taxi) | does inverse OT recover the right partner or cost? |
+| **`studies/iot/real/`** | **real data** (T1/T2 MRI, SynthRAD MR/CT, FAUST, NYC taxi, DHS marriage) | does inverse OT recover the right partner or cost? |
 | **`studies/iot/synthetic/`** | **generated in-process** | does the solver solve it, how fast, does it certify? |
 | **`studies/ot/`** | **generated point clouds** | HELLO-OT component cost: scan, inner solver, CuPDLPx master |
 | **`studies/flow_matching/`** | toy generative data | does an exact/global coupling beat minibatch OT at equal steps? |
@@ -38,7 +38,7 @@ experiments/
 ├── harness/                     shared machinery — the only place preprocessing/splits/records live
 ├── studies/
 │   ├── iot/
-│   │   ├── real/                t1t2/, synthrad/, faust/, nyc_taxi/
+│   │   ├── real/                t1t2/, synthrad/, faust/, nyc_taxi/, dutch_marriage/
 │   │   └── synthetic/           scaling/, marginals/, families/, methods/,
 │   │                            multi_observation_sparse/, planted_shared_theta/,
 │   │                            inverse_cost_recovery/
@@ -78,6 +78,7 @@ Every leaf study directory has a local `README.md` with the question, entry poin
 | `synthrad` | does iOT recover the true `(patient, z)` pair? | `current/synthrad_recovery.md`, `current/synthrad_plan_v2.md`, `current/hierarchy_warm_start.md` |
 | `faust` | does a learned θ transfer to unseen subjects? | `current/FAUST_PRELIMINARY_REPORT.md`, `current/FAUST_CORRESPONDENCE_REPORT.md`, `current/PAIRING_GATE_REPORT.md` |
 | `nyc_taxi` | does the relaxed formulation generalise across time windows? | its `README.md` (study report) |
+| `dutch_marriage` | does relaxed inverse OT recover a useful cost on the classic DHS marriage matrix? | its `README.md` (canonical, **negative** sanity check) |
 
 ### `studies/iot/synthetic/`
 

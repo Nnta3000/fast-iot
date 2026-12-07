@@ -60,6 +60,14 @@ GPU-only target path (NumPy scan + HiGHS master + POT truth); kept for provenanc
 | 45 | **sanity — pool-size transfer** (`sanity/transfer.py`) | does a cost trained on `m` pairs transfer to pools of 50…1000? | **NOT RUN** (written) | `current/SANITY_CHECKS_REPORT.md` |
 | 46 | **sanity — identifiability** (`sanity/ident.py`) | are row-only/column-only features absorbed, and does double-centring + standardisation fix the scale? | **RAN — INCONCLUSIVE on the main claim** (the admissible set had no headroom); the scale result and the "textbook" failure are recorded | `out/sanity_identifiability/records.json`; §3 |
 
+## 3b. Real data — DHS marriage (`studies/iot/real/dutch_marriage/`)
+
+Dutch Household Survey marriage sample, RIOT preprocessing; 2,457 couples, 50 types per sex, 11 traits.
+
+| # | experiment | question | status | report / record |
+|---|---|---|---|---|
+| 56 | **DHS marriage sanity check** (`dutch_marriage/run.py`) | does relaxed inverse OT recover a useful cost on the classic marriage-matching matrix? 5 folds, nonnegative `A`, exact forward OT | **CURRENT — NEGATIVE**: fitted cost RMSE 0.002668 vs independent 0.000943 and W2 0.002530; independent is already at RIOT's reported level | `studies/iot/real/dutch_marriage/README.md`; `out/dutch_marriage/sanity/` (git-ignored) |
+
 ## 4. Real data — SynthRAD brain (`studies/iot/real/synthrad/`)
 
 Registered CT↔MR of the same patient; ground truth is `(patient, z_index)`. Split seed 2024,

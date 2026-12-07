@@ -3,6 +3,14 @@
 Newest first. One line per change. This file records **organisational** changes; scientific
 corrections live inside the report they correct.
 
+## 2026-12-07 — Dutch marriage sanity check (negative)
+
+Added `studies/iot/real/dutch_marriage/` (driver + canonical study README) and its row in the
+study map and `EXPERIMENTS.md` #56. The relaxed inverse-OT fit on the RIOT DHS 50 × 50 matching matrix
+is worse than independent coupling and squared-Euclidean OT on 5-fold held-out prediction
+(RMSE 0.002668 vs 0.000943 / 0.002530). The result is a negative sanity check, not a reproduction of
+RIOT: the cost is restricted nonnegative, forward OT is exact, and clustering is scipy k-means.
+
 ## 2026-11-20 — generated MkDocs site (Markdown + docstrings, bilingual)
 
 `mkdocs.yml` + `iot_docs/` add a rendered site without touching HELLO-OT's read-only `docs/`.

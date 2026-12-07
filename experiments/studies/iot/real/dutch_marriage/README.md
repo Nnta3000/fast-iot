@@ -1,6 +1,7 @@
 # dutch_marriage — a sanity check of relaxed inverse OT on DHS matching data
 
-**Status: SANITY CHECK, NEGATIVE on held-out prediction. Not a reproduction of RIOT and not a result about the exact max-margin method.**
+**Status: CURRENT — canonical study report, negative sanity check (2026-12-07).** This is not a
+reproduction of RIOT and not a result about the exact max-margin method.
 
 ## Question
 
@@ -39,6 +40,32 @@ Evaluation follows the RIOT 5-fold protocol in spirit: fit `A` on four folds of 
 forward exact OT with the fitted cost for the test fold's marginals and compare with the held-out
 matching matrix. Baselines: squared-Euclidean OT on the 11-d centroids, and independent coupling
 (outer product of the test marginals). Metrics: RMSE and MAE.
+
+## Protocol
+
+| item | value |
+|---|---|
+| instance | DHS marriage sample, 2,457 couples, 50 types per sex, 11 traits |
+| clustering | `scipy.cluster.vq.kmeans2(minit="++", seed=0, iter=50)`, 50 clusters per sex |
+| cost family | `C(A) = -U0^T A V0`, `A >= 0`, `sum(A) = 1`, `K = 121` |
+| fit | relaxed minimum-regret loop, `solve_inverse_ot_regret`, HiGHS, no pruning, `max_iterations=100` |
+| folds | 5 contiguous folds of couples |
+| forward | exact OT (`ot.emd`) on the test-fold marginals |
+| metrics | RMSE and MAE against the normalised test matrix |
+
+## Why this is the expected negative
+
+Exact inverse OT asks for a cost under which the **observed** plan is exactly optimal. The DHS matrix
+is an empirical count table: it has sampling zeros, noisy cells and marginals that are themselves
+estimated. There is generally no cost in this family — and no cost at all — for which it is exactly
+optimal. The exact max-margin master is therefore the wrong model for this data: it would be
+infeasible, or return `delta = 0`, because the equality constraints on the support cannot all be met.
+
+The relaxed loop replaces infeasibility with "minimise the regret on the observed plan." On a noisy
+plan that is a licence to fit the noise: the full-data fit reaches regret `5.45e-5` while held-out
+prediction is worse than the independent baseline. The task is also marginal-dominated: independent
+coupling is already at RIOT's reported level. This is a **data/objective mismatch**, not a solver
+failure.
 
 ## Run
 
