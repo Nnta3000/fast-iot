@@ -1,6 +1,6 @@
 # `reports/` — start here
 
-**Last updated 2026-11-19.** Every report in this repository appears exactly once in the table in §2,
+**Last updated 2026-12-07.** Every report in this repository appears exactly once in the table in §2,
 with its question, its state, its record path and what supersedes what. If a report is not in that
 table, it is not current.
 

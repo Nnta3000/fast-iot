@@ -1,7 +1,7 @@
 # Experiments — the list
 
-A flat list of every experiment this project has attempted on the **inverse-OT side** — 55 numbered
-entries in seven groups — in the order they were reached. One line each: what question it asks, how
+A flat list of every experiment this project has attempted on the **inverse-OT side** — 56 numbered
+entries in eight groups — in the order they were reached. One line each: what question it asks, how
 it was run, and where the result lives.
 
 **Read the `status` column before citing anything.** Several entries are `NOT RUN` or `BLOCKED`;
