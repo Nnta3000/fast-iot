@@ -57,15 +57,16 @@ matching matrix. Baselines: squared-Euclidean OT on the 11-d centroids, and inde
 
 Exact inverse OT asks for a cost under which the **observed** plan is exactly optimal. The DHS matrix
 is an empirical count table: it has sampling zeros, noisy cells and marginals that are themselves
-estimated. There is generally no cost in this family — and no cost at all — for which it is exactly
-optimal. The exact max-margin master is therefore the wrong model for this data: it would be
-infeasible, or return `delta = 0`, because the equality constraints on the support cannot all be met.
+estimated. **Hypothesis, not tested here:** there is generally no cost in this family — and no cost
+at all — for which it is exactly optimal; the exact max-margin master would be infeasible, or return
+`delta = 0`, because the equality constraints on the support cannot all be met. We did not run that
+loop; the sentence is an interpretation of the data, not a measurement.
 
 The relaxed loop replaces infeasibility with "minimise the regret on the observed plan." On a noisy
 plan that is a licence to fit the noise: the full-data fit reaches regret `5.45e-5` while held-out
 prediction is worse than the independent baseline. The task is also marginal-dominated: independent
-coupling is already at RIOT's reported level. This is a **data/objective mismatch**, not a solver
-failure.
+coupling is already at RIOT's reported level. **Interpretation:** this is a data/objective mismatch,
+not a solver failure.
 
 ## Run
 
