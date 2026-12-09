@@ -35,8 +35,7 @@ python -m experiments.studies.flow_matching_headroom.mac_time.analyse
 
 Raw records and the run log go to `experiments/out/flow_matching_headroom/mac_time/`. The committed
 `summary.csv` and `SUMMARY.md` are generated from those records; the PNG is regenerable under
-`experiments/out/flow_matching_headroom/mac_time/figures/out/`, with caption and one-row-per-point CSV in
-`figures/metadata/`.
+`experiments/figures/out/`, with caption and one-row-per-point CSV in `experiments/figures/metadata/`.
 
 ## Scope
 
