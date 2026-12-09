@@ -235,7 +235,70 @@ a P=8192 seed is about **1–1.5 h**, not the 14 h obtained by scaling the P=128
 launch-bound). The 4060 is slower than the A100; use these as conservative planning numbers. All 15 jobs on two
 GPUs should fit in roughly **6 h** wall, with P=8192 dominating.
 
+## Learned-cost battery (2026-12)
+
+**Question.** Under the same plan-weighted MAC-error rule as Level 0 Section 4, does a learned metric cost beat
+squared Euclidean and its own permuted-error control? This is a cost-hypothesis screen, not inverse-OT regret: there
+is no observed target plan and no `OT_c(pi_hat)` term.
+
+**2-D (Section 4).** Three families, each initialised exactly at squared Euclidean, with penalties `1e-3` and
+`1e-2` and a permuted-error control at each penalty:
+
+- `diag`: `sum_k exp(u_k)(z_k-x_k)^2`;
+- `maha`: `(z-x)^T L L^T (z-x)` with `L=I` at initialisation;
+- `rbf`: `||z-x||^2 + alpha(1-exp(-0.5 sum_k (z_k-x_k)^2/l_k^2))` with `alpha=0` at initialisation.
+
+The grid is checkerboard4 + gaussians25, widths 16/64, seeds 0–4. Only the twelve new arms are queued; the old
+arms and the `independent`/`w2`/`w2_pool` baselines are read from the existing local Section 4 tree, so copy
+`experiments/out/flow_matching_headroom/{level0_gate,level0_section4}` to the server before starting. Jobs:
+`jobs_section4_learned_costs.txt`.
+
+**CIFAR-10.** Three families on the 50k, batch-128, seeds 0–2 Stage 1 recipe, penalty `1e-2`, with a
+permuted-error control for each:
+
+- `learned_diag`: per-pixel diagonal weights (3,072 parameters);
+- `learned_maha`: `W=(I+P V)(I+P V)^T`, a rank-8 PSD update in a fixed random pixel subspace;
+- `learned_maha_pool`: `||z-x||^2 + ||q(I+U)||^2 - ||q||^2` on 8×8 average-pooled differences `q`, a full
+  192×192 Mahalanobis residual.
+
+All three start exactly at W2. The important implementation detail is the **linear** residual `I+U` (or `I+PV`):
+a zero-initialised squared residual `||dU||^2` has zero gradient at `U=0` and would never learn. RBF is not run on
+CIFAR pixels because squared distances are ~10³ there, so `exp(-d^2/2)` underflows and the kernel is constant; the
+2-D RBF arm is the non-quadratic test. Jobs: `jobs_cifar_learned_costs.txt`.
+
+```bash
+# 2-D: 100-step profile, then the twelve-arm queue
+python -m experiments.studies.flow_matching_headroom.level0_section4 --profile \
+  --targets gaussians25 --widths 16 --seeds 0 \
+  --arms learned_cost_diag_128_p1e-3 learned_cost_diag_128_p1e-2 \
+         learned_cost_maha_128_p1e-3 learned_cost_maha_128_p1e-2 \
+         learned_cost_rbf_128_p1e-3 learned_cost_rbf_128_p1e-2 \
+         learned_cost_diag_control_128_p1e-3 learned_cost_diag_control_128_p1e-2 \
+         learned_cost_maha_control_128_p1e-3 learned_cost_maha_control_128_p1e-2 \
+         learned_cost_rbf_control_128_p1e-3 learned_cost_rbf_control_128_p1e-2
+experiments/scripts/gpu_queue.sh --parallel --jobs 2 \
+  experiments/studies/flow_matching_headroom/jobs_section4_learned_costs.txt
+
+# CIFAR: 4-step smoke, then the six-arm queue
+python -m experiments.studies.flow_matching_headroom.cifar_learned --smoke \
+  --arms learned_diag learned_maha learned_maha_pool \
+         learned_diag_control learned_maha_control learned_maha_pool_control --penalties 1e-2
+experiments/scripts/gpu_queue.sh --parallel --jobs 2 \
+  experiments/studies/flow_matching_headroom/jobs_cifar_learned_costs.txt
+
+# analysis
+python -m experiments.studies.flow_matching_headroom.level0_section4_report
+python -m experiments.studies.flow_matching_headroom.level0_section4_plots
+python -m experiments.studies.flow_matching_headroom.analyse --stage cifar
+```
+
+**Cost.** The 2-D grid is 240 runs, roughly 4–6 h wall on two GPUs. The CIFAR grid is 18 50k runs; at the A100
+Stage 1 time plus the per-step Sinkhorn, expect about 30–40 min per seed and 5–7 h wall on two GPUs. Peak CIFAR
+memory should stay near the Stage 1 4.3 GiB because the learned costs add only 128×128 matrices and small feature
+transforms.
+
 ## What is not tested
 
-No inverse OT, no learned cost, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of
-the art. Stage 1 is a headroom screen, not a benchmark.
+No inverse OT, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of the art. The
+learned-cost battery is plan-weighted MAC-error learning, not the entropic inverse-OT estimator; it does not fit a
+cost to an observed plan. Stage 1 is a headroom screen, not a benchmark.

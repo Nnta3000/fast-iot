@@ -32,12 +32,24 @@ ARMS = (
     "learned_cost_128_p1e-3", "learned_cost_128_p1e-2",
     "learned_cost_mlp_128_p1e-3", "learned_cost_mlp_128_p1e-2",
     "learned_cost_control_p1e-3", "learned_cost_control_p1e-2",
+    "learned_cost_diag_128_p1e-3", "learned_cost_diag_128_p1e-2",
+    "learned_cost_maha_128_p1e-3", "learned_cost_maha_128_p1e-2",
+    "learned_cost_rbf_128_p1e-3", "learned_cost_rbf_128_p1e-2",
+    "learned_cost_diag_control_128_p1e-3", "learned_cost_diag_control_128_p1e-2",
+    "learned_cost_maha_control_128_p1e-3", "learned_cost_maha_control_128_p1e-2",
+    "learned_cost_rbf_control_128_p1e-3", "learned_cost_rbf_control_128_p1e-2",
 )
 LEARNED = {
     "learned_cost_128_p1e-3": "learned_cost_control_p1e-3",
     "learned_cost_128_p1e-2": "learned_cost_control_p1e-2",
     "learned_cost_mlp_128_p1e-3": "learned_cost_control_p1e-3",
     "learned_cost_mlp_128_p1e-2": "learned_cost_control_p1e-2",
+    "learned_cost_diag_128_p1e-3": "learned_cost_diag_control_128_p1e-3",
+    "learned_cost_diag_128_p1e-2": "learned_cost_diag_control_128_p1e-2",
+    "learned_cost_maha_128_p1e-3": "learned_cost_maha_control_128_p1e-3",
+    "learned_cost_maha_128_p1e-2": "learned_cost_maha_control_128_p1e-2",
+    "learned_cost_rbf_128_p1e-3": "learned_cost_rbf_control_128_p1e-3",
+    "learned_cost_rbf_128_p1e-2": "learned_cost_rbf_control_128_p1e-2",
 }
 
 
@@ -138,13 +150,18 @@ def main() -> int:
             for arm in ARMS:
                 if arm in ("independent", "w2", "w2_pool"):
                     continue
+                arm_seeds = sorted(seed for (target, w, a, seed) in table if (target, w, a) == (name, width, arm))
+                if len(arm_seeds) < len(seeds):
+                    continue
                 values = [float(_nfe4(table[(name, width, arm, seed)])[primary]) for seed in seeds]
                 stats = _paired(values, best_base.tolist(), threshold_fraction=0.05)
                 control_ok = True
                 control_note = "—"
                 if arm in LEARNED:
                     control = LEARNED[arm]
-                    if (name, width, control, seeds[0]) in table:
+                    control_seeds = sorted(seed for (target, w, a, seed) in table
+                                           if (target, w, a) == (name, width, control))
+                    if set(seeds).issubset(control_seeds):
                         control_values = [float(_nfe4(table[(name, width, control, seed)])[primary]) for seed in seeds]
                         control_stats = _paired(values, control_values, threshold_fraction=0.05)
                         control_ok = control_stats["wins"] >= 4
