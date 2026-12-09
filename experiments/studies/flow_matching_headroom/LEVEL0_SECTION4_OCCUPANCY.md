@@ -1,5 +1,10 @@
 # EXPLORATORY — per-region occupancy at NFE 4
 
+> **Correction 2026-12-09 — invalid model-aligned rows.** The 2-D `mac_full`/`mac_topk` and learned-cost arms used
+> `x0 - (v(x1,1)-x1)` for the `t=1` MAC error instead of `x0 + (v(x1,1)-x1)`. Their occupancy rows below are
+> invalid until the 2-D arms are rerun. The baselines and all CIFAR results are unaffected. See
+> `LEVEL0_SECTION4_REPORT.md`.
+
 Chosen after seeing checkerboard results. Fractions are counts divided by all 4,096 generated samples; regions can overlap for pinwheel, so columns need not sum to one. True proportion is 1/8 per black square, 1/25 per Gaussian centre, and 1/5 per pinwheel arm.
 
 | target | width | arm | max region | min region | true | max deviation |

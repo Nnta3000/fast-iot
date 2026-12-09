@@ -1,5 +1,10 @@
 # EXPLORATORY — paired differences against the best baseline
 
+> **Correction 2026-12-09 — invalid model-aligned rows.** The 2-D `mac_full`/`mac_topk` and learned-cost arms used
+> `x0 - (v(x1,1)-x1)` for the `t=1` MAC error instead of `x0 + (v(x1,1)-x1)`. Their differences below are invalid
+> until the 2-D arms are rerun. The baselines and all CIFAR results are unaffected. See
+> `LEVEL0_SECTION4_REPORT.md`.
+
 Chosen after seeing checkerboard results; does not change the frozen rule. Positive improvement is better for in-support/coverage; for exact/sliced W2 the sign is flipped so positive is also better.
 
 | target | width | arm | metric | NFE2 mean±sd | n+ | NFE4 mean±sd | n+ | NFE8 mean±sd | n+ |

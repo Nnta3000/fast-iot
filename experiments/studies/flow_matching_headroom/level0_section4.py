@@ -136,26 +136,30 @@ def _w2_columns(x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
 
 
 def _mac_error_pairs(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: per-pair MAC error, averaged over t=0 and t=1, stop-gradient. CN: 每对 MAC 误差，t=0/1 平均，stop-grad。"""
+    """EN: per-pair MAC error, averaged over t=0 and t=1, stop-gradient. At t=1 the target is `x1-x0`, so the
+    error is `x0 + (v(x1,1)-x1)`, not `x0 - (v(x1,1)-x1)`. CN: 每对 MAC 误差，t=0/1 平均，stop-grad；t=1 的误差
+    是 `x0 + (v(x1,1)-x1)`，不是 `x0 - (v(x1,1)-x1)`。"""
     with torch.no_grad():
         zero = torch.zeros(x0.shape[0], 1, device=x0.device)
         one = torch.ones(x0.shape[0], 1, device=x0.device)
         left = model(x0, zero) + x0
         right = model(x1, one) - x1
         first = ((left - x1) ** 2).sum(1)
-        second = ((x0 - right) ** 2).sum(1)
+        second = ((x0 + right) ** 2).sum(1)
     return 0.5 * (first + second)
 
 
 def _mac_error_matrix(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: full B x B MAC error matrix, stop-gradient. CN: 完整 B x B MAC 误差矩阵，stop-grad。"""
+    """EN: full B x B MAC error matrix, stop-gradient. At t=1 the target is `x1-x0`, so the error is
+    `x0 + (v(x1,1)-x1)`, not `x0 - (v(x1,1)-x1)`. CN: 完整 B×B MAC 误差矩阵，stop-grad；t=1 的误差是
+    `x0 + (v(x1,1)-x1)`，不是 `x0 - (v(x1,1)-x1)`。"""
     with torch.no_grad():
         zero = torch.zeros(x0.shape[0], 1, device=x0.device)
         one = torch.ones(x1.shape[0], 1, device=x1.device)
         left = model(x0, zero) + x0
         right = model(x1, one) - x1
         first = ((left[:, None, :] - x1[None, :, :]) ** 2).sum(-1)
-        second = ((x0[:, None, :] - right[None, :, :]) ** 2).sum(-1)
+        second = ((x0[:, None, :] + right[None, :, :]) ** 2).sum(-1)
     return 0.5 * (first + second)
 
 

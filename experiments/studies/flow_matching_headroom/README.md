@@ -297,8 +297,22 @@ Stage 1 time plus the per-step Sinkhorn, expect about 30–40 min per seed and 5
 memory should stay near the Stage 1 4.3 GiB because the learned costs add only 128×128 matrices and small feature
 transforms.
 
+## MAC time-integration diagnostic (2026-12)
+
+**Question.** The paper’s MAC cost uses the two endpoints `t=0,1` of the interpolation. Does a K-point trapezoid
+integral change the coupling for a fixed 2-D `mac_full` checkpoint? This is a plan diagnostic, not a training run.
+
+```bash
+python -m experiments.studies.flow_matching_headroom.mac_time.run
+python -m experiments.studies.flow_matching_headroom.mac_time.analyse
+```
+
+The study lives in `mac_time/` (README, driver, analysis); raw records go to
+`experiments/out/flow_matching_headroom/mac_time/`, and the committed table is `mac_time/SUMMARY.md`.
+
 ## What is not tested
 
 No inverse OT, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of the art. The
 learned-cost battery is plan-weighted MAC-error learning, not the entropic inverse-OT estimator; it does not fit a
-cost to an observed plan. Stage 1 is a headroom screen, not a benchmark.
+cost to an observed plan. The MAC time diagnostic is a 2-D, one-seed plan comparison on a fixed pool, not a
+performance claim. Stage 1 is a headroom screen, not a benchmark.

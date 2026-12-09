@@ -1,5 +1,9 @@
 # EXPLORATORY — learned-cost diagnostics
 
+> **Correction 2026-12-09 — invalid model-aligned rows.** The 2-D learned-cost arms used `x0 - (v(x1,1)-x1)` for
+> the `t=1` MAC error instead of `x0 + (v(x1,1)-x1)`. The diagnostics below are invalid until the 2-D arms are
+> rerun. The baselines and all CIFAR results are unaffected. See `LEVEL0_SECTION4_REPORT.md`.
+
 Chosen after seeing checkerboard results. `start` is the identity-initialised cost; `end` is the final saved cost. **The running code did not save a mid-training cost snapshot**, so the requested middle value is N/A rather than fabricated. Drift is the identity penalty; entropy is normalised by log(128²); agreement is the sampled-pair match to exact W2 on the same 128-point pool.
 
 | target | width | arm | penalty | drift mean | drift final | entropy start | entropy mean | entropy final | agreement start | agreement end |

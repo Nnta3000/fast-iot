@@ -1,5 +1,9 @@
 # Post-gaussians stopping rule
 
+> **Correction 2026-12-09 — invalid model-aligned rows.** The 2-D `mac_full`/`mac_topk` and learned-cost arms used
+> `x0 - (v(x1,1)-x1)` for the `t=1` MAC error instead of `x0 + (v(x1,1)-x1)`. Their counts below are invalid until
+> the 2-D arms are rerun. The baselines and all CIFAR results are unaffected. See `LEVEL0_SECTION4_REPORT.md`.
+
 For each model-aligned arm and width, count seeds where the arm improves at least one of in-support or coverage **and** exact W2 over the per-seed best of `w2`/`w2_pool`, at NFE4, both strictly >0. The rule says stop if no arm reaches 3/5 on either width. Control arms are diagnostics, not candidate methods, and are excluded from this check.
 
 | target | width | arm | struct improved | exact improved | both |

@@ -4,6 +4,12 @@
 2026-12-01 amendment. The run was stopped after **gaussians25 w64**; pinwheel5 was not trained. All tables below are
 from saved `done.json` records.
 
+> **Correction 2026-12-09 — invalid model-aligned rows.** The 2-D `mac_full`, `mac_topk` and learned-cost arms used
+> `x0 - (v(x1,1)-x1)` for the `t=1` MAC error; the target requires `x0 + (v(x1,1)-x1)`. Their rows, and the
+> stopping-rule, paired, occupancy and learned-diagnostics tables derived from them, are **invalid**. The
+> `independent`/`w2`/`w2_pool` baselines and all CIFAR results are unaffected. The code is fixed in this commit; the
+> 2-D model-aligned arms must be rerun before these numbers are cited.
+
 ## 1. Frozen verdict (pre-registered; first)
 
 **Verdict: no model-aligned arm is credited at NFE 4.** The frozen rule is: beat the per-seed best of `w2` and
