@@ -310,6 +310,22 @@ python -m experiments.studies.flow_matching_headroom.mac_time.analyse
 The study lives in `mac_time/` (README, driver, analysis); raw records go to
 `experiments/out/flow_matching_headroom/mac_time/`, and the committed table is `mac_time/SUMMARY.md`.
 
+## Inner cost steps (2026-12)
+
+**Question.** The 2-D learned-cost loop updates the cost once per flow step. Is one update sufficient, or do
+`S = 2, 5, 10` inner cost steps change the NFE-4 metrics? Matched-effective-LR arms (`S=5` at `lr/5`, `S=10` at
+`lr/10`) separate the number of steps from a larger effective step. MAC proper has no inner cost optimizer; the
+MAC analogue is plan reuse, not more cost steps.
+
+```bash
+python -m experiments.studies.flow_matching_headroom.cost_steps.run --smoke
+python -m experiments.studies.flow_matching_headroom.cost_steps.run --resume
+python -m experiments.studies.flow_matching_headroom.cost_steps.analyse
+```
+
+The study lives in `cost_steps/`; raw records go to `experiments/out/flow_matching_headroom/cost_steps/`, and
+the committed table is `cost_steps/SUMMARY.md`.
+
 ## What is not tested
 
 No inverse OT, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of the art. The
