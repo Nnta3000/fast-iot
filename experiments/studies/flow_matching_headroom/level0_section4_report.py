@@ -148,7 +148,7 @@ def main() -> int:
                                         float(_nfe4(table[(name, width, "w2_pool", seed)])[primary]))
                                     for seed in seeds])
             for arm in ARMS:
-                if arm in ("independent", "w2", "w2_pool"):
+                if arm in ("independent", "w2", "w2_pool") or "control" in arm:
                     continue
                 arm_seeds = sorted(seed for (target, w, a, seed) in table if (target, w, a) == (name, width, arm))
                 if len(arm_seeds) < len(seeds):

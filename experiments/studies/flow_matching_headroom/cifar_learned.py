@@ -3,7 +3,7 @@ EN: **CIFAR-10 learned-cost battery (server script).**
 
     Same model, loss, optimiser, 50k steps, batch 128, seeds and FID protocol as `cifar.py`, but the pairing
     comes from a *learned* cost instead of squared Euclidean or the model-error matrix. Three cost families,
-    each initialised at squared Euclidean so the first plan is exactly the `w2_mb` plan:
+    each initialised at squared Euclidean, so the first cost matrix is exactly the W2 cost:
 
       `learned_diag`      c = sum_p exp(u_p) (z_p - x_p)^2, per-pixel diagonal weights (3,072 parameters).
       `learned_maha`      W = (I + P V)(I + P V)^T, a rank-8 PSD update in a fixed random pixel subspace
