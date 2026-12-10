@@ -1,0 +1,11 @@
+# CIFAR-10 learned-cost battery (2026-12).
+# Same 50k model/loss/optimiser/FID recipe as Stage 1; one job per arm, seeds 0 1 2, penalty 1e-2.
+# `--resume` continues from state.pt or re-evaluates a completed checkpoint without retraining.
+# Run with: experiments/scripts/gpu_queue.sh --parallel --jobs 2 \
+#   experiments/studies/flow_matching_headroom/jobs_cifar_learned_costs.txt
+python -m experiments.studies.flow_matching.headroom.cifar_learned --steps 50000 --batch 128 --arms learned_diag --seeds 0 1 2 --penalties 1e-2 --tag cifar_learned_diag --resume
+python -m experiments.studies.flow_matching.headroom.cifar_learned --steps 50000 --batch 128 --arms learned_maha --seeds 0 1 2 --penalties 1e-2 --tag cifar_learned_maha --resume
+python -m experiments.studies.flow_matching.headroom.cifar_learned --steps 50000 --batch 128 --arms learned_maha_pool --seeds 0 1 2 --penalties 1e-2 --tag cifar_learned_maha_pool --resume
+python -m experiments.studies.flow_matching.headroom.cifar_learned --steps 50000 --batch 128 --arms learned_diag_control --seeds 0 1 2 --penalties 1e-2 --tag cifar_learned_diag_control --resume
+python -m experiments.studies.flow_matching.headroom.cifar_learned --steps 50000 --batch 128 --arms learned_maha_control --seeds 0 1 2 --penalties 1e-2 --tag cifar_learned_maha_control --resume
+python -m experiments.studies.flow_matching.headroom.cifar_learned --steps 50000 --batch 128 --arms learned_maha_pool_control --seeds 0 1 2 --penalties 1e-2 --tag cifar_learned_maha_pool_control --resume

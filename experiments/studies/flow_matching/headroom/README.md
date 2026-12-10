@@ -256,6 +256,23 @@ python -m experiments.studies.flow_matching.headroom.level0_section4_report
 python -m experiments.studies.flow_matching.headroom.level0_section4_plots
 ```
 
+### CIFAR learned-cost battery (2026-12)
+
+`cifar_learned.py` keeps the Stage 1 CIFAR stream/FID protocol and swaps the pairing for a learned cost:
+`learned_diag`, `learned_maha` (rank-8 pixel residual) and `learned_maha_pool` (full Mahalanobis on 8×8 pooled
+images), each with a permuted-error control. All costs start exactly at W2. The plan is the library
+`flow_matching.couplings.learned.sinkhorn_plan_torch`; the CIFAR 4-D DiT and FID path remain local until a
+`CFMTrainer` CIFAR-stream parity is established. Jobs: `jobs_cifar_learned_costs.txt` (6 arms, 3 seeds, 50k).
+
+```bash
+python -m experiments.studies.flow_matching.headroom.cifar_learned --smoke \
+  --arms learned_diag learned_maha learned_maha_pool \
+         learned_diag_control learned_maha_control learned_maha_pool_control --penalties 1e-2
+experiments/scripts/gpu_queue.sh --parallel --jobs 2 \
+  experiments/studies/flow_matching/headroom/jobs_cifar_learned_costs.txt
+python -m experiments.studies.flow_matching.headroom.analyse --stage cifar
+```
+
 ## What is not tested
 
 No inverse OT, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of the art. The
