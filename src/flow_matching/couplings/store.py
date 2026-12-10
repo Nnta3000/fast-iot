@@ -33,7 +33,7 @@ import ot
 import scipy.sparse as sparse
 from jaxtyping import Float, Int
 
-from .seeds import seed as seed_from
+from ..seeding import seed as seed_from
 
 __all__ = [
     "ARMS",

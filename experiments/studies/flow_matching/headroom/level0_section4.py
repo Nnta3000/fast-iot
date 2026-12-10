@@ -31,7 +31,7 @@ import torch
 from torch import nn
 
 from experiments.records import RunRecord, write_records
-from experiments.studies.flow_matching.coupling.run import VelocityMLP
+from flow_matching.compat import VelocityMLP
 from experiments.studies.flow_matching.headroom.level0_gate import (
     BATCH,
     EMA_DECAY,
@@ -397,7 +397,7 @@ def _diagnose(spec: ArmSpec, model: VelocityMLP | None, cost: nn.Module | None, 
 
 def seed_int_diag(name: str, width: int, seed: int, key: str) -> int:
     """EN: local diagnostic seed. CN: 本地诊断种子。"""
-    from experiments.studies.flow_matching.coupling.seeds import seed_int
+    from flow_matching.seeding import seed_int
     return seed_int(name, "level0-diag", int(width), int(seed), key)
 
 

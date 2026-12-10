@@ -21,7 +21,7 @@ import numpy as np
 import ot
 import torch
 
-from experiments.studies.flow_matching.coupling.run import EVAL_POINTS, _rollout, _sliced_w2
+from flow_matching.compat import EVAL_POINTS, rollout as _rollout, sliced_w2 as _sliced_w2
 from experiments.studies.flow_matching.headroom.level0_gate import target
 
 TARGETS = ("checkerboard4", "gaussians25", "pinwheel5")

@@ -21,8 +21,8 @@ from pathlib import Path
 import numpy as np
 import torch
 
-from experiments.studies.flow_matching.coupling.run import VelocityMLP, _rollout
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.compat import VelocityMLP, rollout as _rollout
+from flow_matching.seeding import seed_int
 from experiments.studies.flow_matching.headroom.level0_gate import TARGETS, WIDTHS, _data_for, _step_batch, _streams_for
 from experiments.studies.flow_matching.headroom.level0_metrics import (
     MODE_COUNT,

@@ -34,27 +34,27 @@ from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
 import numpy as np
-import ot
 import torch
-from torch import nn
 
 from experiments.records import RunLog, RunRecord, write_records
-from experiments.studies.flow_matching.coupling.couplings import (
+from flow_matching.couplings.store import (
     PairStore,
     build_pairs,
     load_store,
-    make_pairs,
     pair_path,
     precheck,
 )
-from experiments.studies.flow_matching.coupling.data import DATASETS, dataset, mode_centres
-from experiments.studies.flow_matching.coupling.seeds import seed as seed_from
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.compat import EVAL_POINTS, VelocityMLP, train_cfm
+from flow_matching.compat import energy as _energy
+from flow_matching.compat import mode_metrics as _mode_metrics
+from flow_matching.compat import rollout as _rollout
+from flow_matching.compat import sliced_w2 as _sliced_w2
+from flow_matching.compat import wasserstein2 as _wasserstein2
+from flow_matching.data.study import DATASETS, dataset
 
 OUT = Path("experiments/out/flow_matching")
 PAIRS = OUT / "pairs"
 TRAIN_POINTS = 8192
-EVAL_POINTS = 4096
 EXACT_POINTS = 1024
 BATCH = 256
 HIDDEN = 128
@@ -84,136 +84,6 @@ def _precompute_task(payload: tuple[str, str, int, int, int]) -> str:
     path = build_pairs(dataset=dataset_name, arm=arm, pool=pool, seed=seed, steps=steps,
                        batch=BATCH, data=data, out_root=PAIRS)
     return f"{dataset_name} {arm} B{pool} s{seed} -> {path.name}"
-
-
-class VelocityMLP(nn.Module):
-    """EN: `v_t(x)` on `dim`-dimensional points with four Fourier time features. CN: `dim` 维点上、带四个 Fourier 时间特征的 `v_t(x)`。"""
-
-    def __init__(self, dim: int, hidden: int = HIDDEN) -> None:
-        super().__init__()
-        self.dim = int(dim)
-        self.net = nn.Sequential(
-            nn.Linear(self.dim + 1 + 8, hidden), nn.SiLU(),
-            nn.Linear(hidden, hidden), nn.SiLU(),
-            nn.Linear(hidden, self.dim),
-        )
-
-    def forward(self, x: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        """EN: velocity at `(x, t)`, `t` in `[0,1]`. CN: `(x,t)` 处的速度，`t∈[0,1]`。"""
-        frequencies = 2.0 * torch.pi * torch.arange(1, 5, device=x.device, dtype=x.dtype)
-        phases = t * frequencies[None, :]
-        features = torch.cat([t, torch.sin(phases), torch.cos(phases)], dim=1)
-        return self.net(torch.cat([x, features], dim=1))
-
-
-def _train(dataset_name: str, arm: str, pool: int, seed: int, steps: int, data: np.ndarray,
-           store: PairStore, device: str, checkpoint: Path) -> tuple[VelocityMLP, float]:
-    """EN: train one flow for `steps` CFM steps and save its checkpoint. CN: 训练一个 flow `steps` 步并保存检查点。"""
-    torch.manual_seed(seed_int(dataset_name, arm, pool, seed, steps, "model"))
-    dim = int(data.shape[1])
-    model = VelocityMLP(dim).to(device)
-    optimiser = torch.optim.Adam(model.parameters(), lr=LR)
-    rng = np.random.default_rng(seed_from(dataset_name, arm, pool, seed, steps, "train"))
-    started = time.perf_counter()
-    for step in range(int(steps)):
-        if arm == "independent":
-            x0 = rng.normal(size=(BATCH, dim))
-            x1 = data[rng.integers(0, len(data), size=BATCH)]
-        else:
-            x0, x1 = make_pairs(store, step, data, rng)
-        x0_t = torch.as_tensor(x0, dtype=torch.float32, device=device)
-        x1_t = torch.as_tensor(x1, dtype=torch.float32, device=device)
-        t = torch.rand(BATCH, 1, device=device)
-        x_t = (1.0 - t) * x0_t + t * x1_t
-        loss = ((model(x_t, t) - (x1_t - x0_t)) ** 2).mean()
-        optimiser.zero_grad(set_to_none=True)
-        loss.backward()
-        optimiser.step()
-    checkpoint.parent.mkdir(parents=True, exist_ok=True)
-    torch.save({"state": model.state_dict(), "dim": dim}, checkpoint)
-    return model, float(time.perf_counter() - started)
-
-
-@torch.no_grad()
-def _rollout(model: VelocityMLP, *, nfe: int, sampler: str, device: str, seed: int,
-             points: int = EVAL_POINTS) -> tuple[np.ndarray, float]:
-    """EN: integrate from fresh noise; returns the endpoint and the trajectory straightness (displacement / path). CN: 从新噪声积分；返回终点与轨迹直线度（位移/路径）。"""
-    generator = torch.Generator(device=device).manual_seed(int(seed))
-    x = torch.randn(points, model.dim, generator=generator, device=device)
-    start = x.clone()
-    length = torch.zeros(points, device=device)
-    if sampler == "euler":
-        for step in range(int(nfe)):
-            t = torch.full((points, 1), step / float(nfe), device=device)
-            update = model(x, t) / float(nfe)
-            x = x + update
-            length = length + update.norm(dim=1)
-    elif sampler == "rk4":
-        if int(nfe) % 4 != 0:
-            raise ValueError("RK4 needs a multiple of four function evaluations")
-        count = int(nfe) // 4
-        dt = 1.0 / float(count)
-        for step in range(count):
-            t0 = step * dt
-            t = torch.full((points, 1), t0, device=device)
-            mid = torch.full((points, 1), t0 + 0.5 * dt, device=device)
-            end = torch.full((points, 1), t0 + dt, device=device)
-            k1 = model(x, t)
-            k2 = model(x + 0.5 * dt * k1, mid)
-            k3 = model(x + 0.5 * dt * k2, mid)
-            k4 = model(x + dt * k3, end)
-            update = (dt / 6.0) * (k1 + 2.0 * k2 + 2.0 * k3 + k4)
-            x = x + update
-            length = length + update.norm(dim=1)
-    else:
-        raise ValueError(f"unknown sampler: {sampler!r}")
-    displacement = (x - start).norm(dim=1)
-    ratio = float((displacement / (length + 1e-12)).mean())
-    return x.cpu().numpy(), ratio
-
-
-def _sliced_w2(first: np.ndarray, second: np.ndarray, *, projections: int, seed: int) -> float:
-    """EN: sliced 2-Wasserstein, mean over random 1-D projections. CN: 切片 2-Wasserstein，在随机一维投影上取均值。"""
-    rng = np.random.default_rng(seed)
-    directions = rng.normal(size=(int(projections), first.shape[1]))
-    directions /= np.linalg.norm(directions, axis=1, keepdims=True)
-    first_proj = np.sort(first @ directions.T, axis=0)
-    second_proj = np.sort(second @ directions.T, axis=0)
-    return float(np.sqrt(np.mean((first_proj - second_proj) ** 2, axis=0)).mean())
-
-
-def _energy(first: np.ndarray, second: np.ndarray) -> float:
-    """EN: energy distance between two samples. CN: 两个样本之间的能量距离。"""
-
-    def _mean_norm(a: np.ndarray, b: np.ndarray) -> float:
-        return float(np.sqrt(((a[:, None, :] - b[None, :, :]) ** 2).sum(-1)).mean())
-
-    return float(2.0 * _mean_norm(first, second) - _mean_norm(first, first) - _mean_norm(second, second))
-
-
-def _wasserstein2(first: np.ndarray, second: np.ndarray) -> float:
-    """EN: exact 2-Wasserstein (squared Euclidean, uniform masses), kept as a bridge to v1. CN: 精确 2-Wasserstein（平方欧氏、均匀质量），仅作与 v1 的桥接。"""
-    n, m = len(first), len(second)
-    difference = first[:, None, :] - second[None, :, :]
-    cost = np.einsum("bcd,bcd->bc", difference, difference)
-    value = ot.emd2(np.full(n, 1.0 / n), np.full(m, 1.0 / m), cost, numItermax=5_000_000)
-    return float(np.sqrt(value))
-
-
-def _mode_metrics(samples: np.ndarray, dim: int) -> tuple[float, float, float]:
-    """EN: mode-weight L1, mean per-mode centre error and mean covariance Frobenius error against `σ²I`. CN: 模态权重 L1、逐模态中心误差均值、相对 `σ²I` 的协方差 Frobenius 误差均值。"""
-    centres = mode_centres(dim)
-    distance = np.sqrt(((samples[:, None, :] - centres[None, :, :]) ** 2).sum(-1))
-    labels = distance.argmin(axis=1)
-    weights = np.bincount(labels, minlength=len(centres)) / len(samples)
-    weight_l1 = float(np.abs(weights - 1.0 / len(centres)).sum())
-    means = np.stack([samples[labels == k].mean(axis=0) if np.any(labels == k) else np.full(dim, np.nan)
-                      for k in range(len(centres))])
-    mean_error = float(np.nanmean(np.linalg.norm(means - centres, axis=1)))
-    covariances = np.stack([np.cov(samples[labels == k].T) if np.sum(labels == k) > dim else np.full((dim, dim), np.nan)
-                            for k in range(len(centres))])
-    covariance_error = float(np.nanmean(np.linalg.norm(covariances - 0.01 * np.eye(dim), axis=(1, 2))))
-    return weight_l1, mean_error, covariance_error
 
 
 def _precompute(workers: int, steps_long: int, steps_short: int, targets: list[str]) -> None:
@@ -273,7 +143,7 @@ def _train_records(log: RunLog, *, root: Path, steps_long: int, steps_short: int
                 store = load_store(dataset=dataset_name, arm=arm, pool=pool, seed=seed,
                                    steps=store_steps, batch=BATCH, dim=int(data.shape[1]), path=path)
             checkpoint = _checkpoint(root, dataset_name, arm, pool, seed, steps)
-            _, train_seconds = _train(dataset_name, arm, pool, seed, steps, data, store, device, checkpoint)
+            _, train_seconds = train_cfm(dataset_name, arm, pool, seed, steps, data, store, device, checkpoint)
             records.append(RunRecord(
                 study="flow_matching", geometry=dataset_name, arm=_arm_name(arm, pool),
                 k=int(data.shape[1]), m=BATCH, draw=seed,

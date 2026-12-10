@@ -32,9 +32,9 @@ import numpy as np
 import ot
 import torch
 
-from experiments.studies.flow_matching.coupling.data import dataset
-from experiments.studies.flow_matching.coupling.run import VelocityMLP
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.data.study import dataset
+from flow_matching.compat import VelocityMLP
+from flow_matching.seeding import seed_int
 
 CENTRES = np.array([[2.0 * np.cos(k * np.pi / 4), 2.0 * np.sin(k * np.pi / 4)] for k in range(8)])
 VARIANTS = ("independent", "w2", "mode_rotate", "mode_opposite")

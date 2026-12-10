@@ -59,7 +59,7 @@ import torch
 from torch import nn
 
 from experiments.records import RunLog, RunRecord, write_records
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.seeding import seed_int
 
 OUT = Path("experiments/out/flow_matching_headroom")
 DATA = Path("data/cifar10")

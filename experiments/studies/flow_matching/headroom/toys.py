@@ -30,10 +30,10 @@ import numpy as np
 import torch
 
 from experiments.records import RunLog, RunRecord, write_records
-from experiments.studies.flow_matching.coupling.data import DATASETS, dataset
-from experiments.studies.flow_matching.coupling.run import VelocityMLP
-from experiments.studies.flow_matching.coupling.seeds import seed as seed_from
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.data.study import DATASETS, dataset
+from flow_matching.compat import VelocityMLP
+from flow_matching.seeding import seed as seed_from
+from flow_matching.seeding import seed_int
 from experiments.studies.flow_matching.headroom.common import (
     BATCH,
     MAC_REG,

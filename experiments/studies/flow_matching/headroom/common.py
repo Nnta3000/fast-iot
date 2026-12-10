@@ -13,27 +13,21 @@ CN: **耦合 headroom 研究的共享机制。** 复用 v2 flow-matching 研究�
 
 from __future__ import annotations
 
-import copy
 import time
 from pathlib import Path
-from typing import Generic, TypeVar, cast
 
 import numpy as np
 import ot
 import torch
 from torch import nn
 
-from experiments.studies.flow_matching.coupling.data import DIMENSIONS, dataset
-from experiments.studies.flow_matching.coupling.run import (
-    EVAL_POINTS,
-    VelocityMLP,
-    _mode_metrics,
-    _rollout,
-    _sliced_w2,
-)
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.data.study import DIMENSIONS, dataset
+from flow_matching.compat import EVAL_POINTS, VelocityMLP
+from flow_matching.compat import mode_metrics as _mode_metrics
+from flow_matching.compat import rollout as _rollout
+from flow_matching.compat import sliced_w2 as _sliced_w2
+from flow_matching.seeding import seed_int
 
-T = TypeVar("T", bound=nn.Module)
 
 __all__ = [
     "BATCH",
@@ -57,22 +51,22 @@ SEEDS = {"eight_gaussians": 10, "two_moons": 10, "mixture_d8": 5, "mixture_d32":
 NFE_GRID = (1, 2, 5, 10, 50)
 
 
-class EMA(Generic[T]):
-    """EN: exponential moving average of a model's parameters, used by `mac_full` for its coupling. CN: 参数的指数滑动平均，供 `mac_full` 求耦合。"""
+class EMA:  # type: ignore[no-redef]
+    """EN: adapter around `flow_matching.trainers.EMA`, whose `update` takes no model argument.
+    CN: 对 `flow_matching.trainers.EMA` 的适配器；库的 `update` 不接受模型参数。"""
 
     def __init__(self, model: nn.Module, decay: float = 0.999) -> None:
+        from flow_matching.trainers.base import EMA as _LibraryEMA
+
+        self._ema = _LibraryEMA(model, decay)
         self.decay = float(decay)
-        self.model = cast(T, copy.deepcopy(model))
-        self.model.load_state_dict(model.state_dict())
-        for parameter in self.model.parameters():
-            parameter.requires_grad_(False)
-        self.model.eval()
+        self.model = self._ema.model
 
     @torch.no_grad()
-    def update(self, model: nn.Module) -> None:
-        """EN: `ema ← decay·ema + (1−decay)·model`, in place. CN: 原地 `ema ← decay·ema + (1−decay)·model`。"""
-        for ema_parameter, parameter in zip(self.model.parameters(), model.parameters(), strict=True):
-            ema_parameter.mul_(self.decay).add_(parameter.detach(), alpha=1.0 - self.decay)
+    def update(self, model: nn.Module | None = None) -> None:
+        """EN: update from the source model bound at construction (the argument is ignored).
+        CN: 从构造时绑定的源模型更新（参数被忽略）。"""
+        self._ema.update()
 
 
 def target_dim(name: str) -> int:
@@ -101,11 +95,10 @@ def sample_rows(plan: np.ndarray, count: int, rng: np.random.Generator) -> tuple
 
 
 def pot_pairs(cost: np.ndarray, rng: np.random.Generator, count: int = BATCH) -> tuple[np.ndarray, np.ndarray]:
-    """EN: exact POT plan on a square cost matrix, then `count` pairs. CN: 方代价矩阵上的精确 POT 计划，再取 `count` 对。"""
-    side = int(cost.shape[0])
-    mass = np.full(side, 1.0 / side, dtype=np.float64)
-    plan = np.asarray(ot.emd(mass, mass, cost, numItermax=2_000_000))
-    return sample_rows(plan, count, rng)
+    """EN: exact POT plan through the library, then `count` pairs. CN: 通过库求精确 POT 计划，再取 `count` 对。"""
+    from flow_matching.couplings import emd_plan, sample_pairs
+
+    return sample_pairs(emd_plan(cost), rng, count)
 
 
 def sinkhorn_pairs(cost: np.ndarray, rng: np.random.Generator, *, reg: float = MAC_REG,
@@ -119,24 +112,10 @@ def sinkhorn_pairs(cost: np.ndarray, rng: np.random.Generator, *, reg: float = M
 
 @torch.no_grad()
 def mac_error(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> np.ndarray:
-    """
-    EN: the model-aligned coupling cost of a pool, averaged over `t ∈ {0,1}`.
+    """EN: model-aligned endpoint cost via the library implementation. CN: 通过库实现计算模型对齐端点代价。"""
+    from flow_matching.couplings import mac_cost_fast
 
-        At `t = 0`, `x_t = x0_i` and the target is `x1_j - x0_i`, so the error is `||(v0_i + x0_i) - x1_j||²`.
-        At `t = 1`, `x_t = x1_j` and the target is `x1_j - x0_i`, so the error is `||(v1_j - x1_j) + x0_i||²`.
-        Both are squared distances between transformed points, so the matrix costs `O(B²)` and only two forward
-        passes, not `O(B²)` passes.
-
-    CN: 池的模型对齐耦合代价，在 `t∈{0,1}` 上取平均。`t=0` 时误差为 `||(v0_i+x0_i)-x1_j||²`；`t=1` 时为
-        `||(v1_j-x1_j)+x0_i||²`。两者都是变换后点之间的平方距离，故矩阵只需 `O(B²)` 与两次前向，而不是 `O(B²)` 次前向。
-    """
-    zero = torch.zeros(x0.shape[0], 1, device=x0.device)
-    one = torch.ones(x0.shape[0], 1, device=x0.device)
-    left = model(x0, zero) + x0
-    right = model(x1, one) - x1
-    first = ((left[:, None, :] - x1[None, :, :]) ** 2).sum(-1)
-    second = ((x0[:, None, :] + right[None, :, :]) ** 2).sum(-1)
-    return (0.5 * (first + second)).cpu().numpy()
+    return mac_cost_fast(model, x0, x1).detach().cpu().numpy()
 
 
 @torch.no_grad()

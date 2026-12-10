@@ -20,7 +20,7 @@ from experiments.records import RunLog, RunRecord, write_records
 from experiments.studies.flow_matching.cost_learning.anchor import _anchor, _sinkhorn_grad, _teacher
 from experiments.studies.flow_matching.cost_learning.anchor_rich import SPLIT, _fit, _MahalanobisCost
 from experiments.studies.flow_matching.cost_learning.run import OUT, _commit, evaluate, train
-from experiments.studies.flow_matching.coupling.run import BATCH
+from flow_matching.compat import DEFAULT_BATCH as BATCH
 
 
 class _LinearFeatures:

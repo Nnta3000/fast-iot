@@ -16,7 +16,7 @@ from __future__ import annotations
 import numpy as np
 from jaxtyping import Float
 
-from .seeds import seed as seed_from
+from ..seeding import seed as seed_from
 
 __all__ = ["DATASETS", "DIMENSIONS", "dataset", "eight_gaussians", "mode_centres", "two_moons"]
 

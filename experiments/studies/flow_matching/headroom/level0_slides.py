@@ -309,7 +309,7 @@ def _sample_rows(regenerate: bool) -> list[dict[str, str]]:
 
     import torch
 
-    from experiments.studies.flow_matching.coupling.run import VelocityMLP, _rollout
+    from flow_matching.compat import VelocityMLP, rollout as _rollout
     from experiments.studies.flow_matching.headroom.level0_gate import target
 
     real = target("checkerboard4", 1024, 30001)

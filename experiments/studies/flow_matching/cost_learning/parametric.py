@@ -17,8 +17,8 @@ import torch
 
 from experiments.records import RunLog, RunRecord, write_records
 from experiments.studies.flow_matching.cost_learning.run import OUT, _Features, _commit, evaluate, train
-from experiments.studies.flow_matching.coupling.data import dataset
-from experiments.studies.flow_matching.coupling.run import BATCH
+from flow_matching.data.study import dataset
+from flow_matching.compat import DEFAULT_BATCH as BATCH
 
 TARGETS = ("eight_gaussians", "two_moons")
 DIAG = (0.25, 0.5, 2.0, 4.0)

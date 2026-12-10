@@ -38,8 +38,8 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 from PIL import Image  # noqa: E402
 
-from experiments.studies.flow_matching.coupling.data import dataset  # noqa: E402
-from experiments.studies.flow_matching.coupling.run import VelocityMLP, _train  # noqa: E402
+from flow_matching.data.study import dataset  # noqa: E402
+from flow_matching.compat import VelocityMLP, train_cfm as _train  # noqa: E402
 from experiments.studies.flow_matching.headroom.common import checkpoint_path  # noqa: E402
 
 OUT = Path("experiments/out/flow_matching_headroom/visuals")

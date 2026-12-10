@@ -18,10 +18,10 @@ import torch
 from torch import nn
 
 from experiments.records import RunLog, RunRecord, write_records
-from experiments.studies.flow_matching.coupling.data import dataset
-from experiments.studies.flow_matching.coupling.run import BATCH, LR, VelocityMLP
-from experiments.studies.flow_matching.coupling.seeds import seed as seed_from
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.data.study import dataset
+from flow_matching.compat import DEFAULT_BATCH as BATCH, DEFAULT_LR as LR, VelocityMLP
+from flow_matching.seeding import seed as seed_from
+from flow_matching.seeding import seed_int
 from experiments.studies.flow_matching.cost_learning.anchor import _sinkhorn_grad
 from experiments.studies.flow_matching.cost_learning.run import OUT, _commit, evaluate
 

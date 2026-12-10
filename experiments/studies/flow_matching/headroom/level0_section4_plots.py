@@ -19,7 +19,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt  # noqa: E402
 import torch  # noqa: E402
 
-from experiments.studies.flow_matching.coupling.run import VelocityMLP, _rollout  # noqa: E402
+from flow_matching.compat import VelocityMLP, rollout as _rollout  # noqa: E402
 from experiments.studies.flow_matching.headroom.level0_gate import TARGETS, WIDTHS, target  # noqa: E402
 from experiments.studies.flow_matching.headroom.level0_section4 import ARMS  # noqa: E402
 

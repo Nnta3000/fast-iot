@@ -38,8 +38,8 @@ import ot
 import torch
 
 from experiments.records import RunRecord, write_records
-from experiments.studies.flow_matching.coupling.run import EVAL_POINTS, VelocityMLP, _rollout, _sliced_w2
-from experiments.studies.flow_matching.coupling.seeds import seed_int
+from flow_matching.compat import EVAL_POINTS, VelocityMLP, rollout as _rollout, sliced_w2 as _sliced_w2
+from flow_matching.seeding import seed_int
 from experiments.studies.flow_matching.headroom.cifar import _sinkhorn_log
 from experiments.studies.flow_matching.headroom.common import EMA, teacher_bank
 

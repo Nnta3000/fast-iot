@@ -21,7 +21,7 @@ from pathlib import Path
 import torch
 
 from experiments.records import RunLog, RunRecord, write_records
-from experiments.studies.flow_matching.coupling.run import VelocityMLP
+from flow_matching.compat import VelocityMLP
 from experiments.studies.flow_matching.headroom.common import BATCH, evaluate
 
 OUT = Path("experiments/out/flow_matching_headroom")
