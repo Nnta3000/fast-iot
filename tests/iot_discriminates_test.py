@@ -19,7 +19,7 @@ import numpy as np
 import pytest
 from jaxtyping import Float
 
-from experiments.harness.discriminates import (
+from experiments.studies.iot.harness.discriminates import (
     DiscriminatesError,
     discrimination_check,
     format_check,

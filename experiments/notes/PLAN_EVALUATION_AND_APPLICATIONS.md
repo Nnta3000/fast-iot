@@ -20,7 +20,7 @@ The reasoning behind the ordering is in `reports/current/SANITY_CHECKS_REPORT.md
 | `recall` | fraction of rows whose assigned partner is the true one | the existing `hit`; keep it, it is the interpretable one |
 | `R@1` | free per-row argmin | keep, but never as a substitute — it is hubness-capped (`REAL_PAIRS_REPORT.md` §5) |
 
-**Where the code goes:** an added metric in `experiments/harness/records.py`'s `evaluate`, computed from
+**Where the code goes:** an added metric in `experiments/records.py`'s `evaluate`, computed from
 the EMD plan that `matching_hit` already solves — no second solve. `regret_objective` already exists in
 `iot.relaxed.master_regret`.
 

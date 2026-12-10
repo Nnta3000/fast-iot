@@ -35,9 +35,9 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.data import dinov2_pool4_pca  # noqa: E402
-from experiments.harness.registry import geometry  # noqa: E402
-from experiments.harness.solver import (  # noqa: E402
+from experiments.studies.iot.harness.data import dinov2_pool4_pca  # noqa: E402
+from experiments.studies.iot.harness.registry import geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import (  # noqa: E402
     diagonal_cost,
     fit_full_lp,
     matching_hit,

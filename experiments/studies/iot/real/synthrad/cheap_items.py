@@ -34,13 +34,13 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.dinov2 import encode_pool4, pca_apply, pca_fit  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
-from experiments.harness.registry import apply_geometry, fit_geometry  # noqa: E402
-from experiments.harness.synthrad import CT_WINDOW, IMAGE_SIZE, discover_patients  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.dinov2 import encode_pool4, pca_apply, pca_fit  # noqa: E402
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.synthrad import CT_WINDOW, IMAGE_SIZE, discover_patients  # noqa: E402
 from experiments.studies.iot.real.synthrad.recovery import score_permutation  # noqa: E402
-from experiments.harness.datasets import build_table  # noqa: E402
+from experiments.studies.iot.harness.datasets import build_table  # noqa: E402
 
 BONE_WINDOW: tuple[float, float] = (-200.0, 1500.0)
 

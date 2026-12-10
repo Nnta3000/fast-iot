@@ -43,8 +43,8 @@ if str(_REPO_ROOT) not in sys.path:
 
 from iot.core.edges import EdgeSet  # noqa: E402
 from iot.entropic.inner_f import _evaluate_on_f, _segment_sum  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
 
 REL_EPS_GRID: tuple[float, ...] = (0.25, 0.1, 0.05)
 EXTRA_EDGES_PER_ROW: tuple[int, ...] = (0, 2, 4, 6, 8, 10, 14)

@@ -57,11 +57,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.driver import make_split  # noqa: E402
-from experiments.harness.records import RunRecord, format_table, summarise, write_records  # noqa: E402
-from experiments.harness.registry import apply_geometry, fit_geometry, geometry  # noqa: E402
-from experiments.harness.solver import diagonal_cost, fit_full_lp  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.driver import make_split  # noqa: E402
+from experiments.records import RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, fit_geometry, geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import diagonal_cost, fit_full_lp  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "whitening_fit_set": "all T1+T2 images (label-free, no pairing information)",
@@ -231,7 +231,7 @@ def load_pixels(*, size: int = 32) -> tuple[Float[np.ndarray, "n pixels"], Float
     EN: Load the T1/T2 grey images resized to `size x size` as two `(n, size*size)` arrays in subject-id
         order. **Pixels only**: no features and no labels.
     """
-    from experiments.harness.data import image_files, load_gray  # noqa: PLC0415
+    from experiments.studies.iot.harness.data import image_files, load_gray  # noqa: PLC0415
 
     out: dict[str, Float[np.ndarray, "n pixels"]] = {}
     for modality in ("T1", "T2"):
@@ -280,7 +280,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
     config = NmiConfig.from_namespace(args, parser)
 
-    from experiments.harness.registry import features  # noqa: PLC0415
+    from experiments.studies.iot.harness.registry import features  # noqa: PLC0415
 
     records: list[RunRecord] = []
     for k in config.ks:

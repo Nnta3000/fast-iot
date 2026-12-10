@@ -57,11 +57,11 @@ from iot.core.features import (  # noqa: E402
     KernelMixtureFeatures,
     RadialProfileFeatures,
 )
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import default_registrations_root, geodesic_matrix, read_ply, shared_index, surface_area  # noqa: E402
-from experiments.harness.faust_match import geodesic_errors, match  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, write_records  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import default_registrations_root, geodesic_matrix, read_ply, shared_index, surface_area  # noqa: E402
+from experiments.studies.iot.harness.faust_match import geodesic_errors, match  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import RunLog, RunRecord, write_records  # noqa: E402
 from experiments.studies.iot.real.faust.correspondence import (  # noqa: E402
     descriptors,
     fit_theta,

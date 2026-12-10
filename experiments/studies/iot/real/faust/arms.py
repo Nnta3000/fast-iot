@@ -44,17 +44,17 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from iot.core.features import SquaredDifferenceFeatures  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import default_registrations_root, read_ply  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import default_registrations_root, read_ply  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.faust_match import fit_softmax  # noqa: E402
+from experiments.studies.iot.harness.faust_match import fit_softmax  # noqa: E402
 from experiments.studies.iot.real.faust.correspondence import (  # noqa: E402
     _evaluate_pair,
     _PairCache,

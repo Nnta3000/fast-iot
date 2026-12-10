@@ -55,8 +55,8 @@ from iot.relaxed.multi_plan import (  # noqa: E402
     regret_of,
     regret_share,
 )
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,

@@ -38,9 +38,9 @@ if str(_REPO_ROOT) not in sys.path:
 from iot import EdgeSet, InverseOTProblem  # noqa: E402
 from iot.core.features import DiagonalWeightFeatures  # noqa: E402
 from iot.relaxed.master_regret import RegretMasterSolver, regret_objective  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog, format_table  # noqa: E402
-from experiments.harness.solver import box_simplex  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog, format_table  # noqa: E402
+from experiments.studies.iot.harness.solver import box_simplex  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "purpose": "explain the 178 s dense fit at m=600 and give the growth curve",

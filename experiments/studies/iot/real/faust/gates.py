@@ -48,17 +48,17 @@ from iot.core.features import DenseFeatureTensor  # noqa: E402
 from iot.core.problem import InverseOTProblem  # noqa: E402
 from iot.relaxed.loop_regret import solve_inverse_ot_regret  # noqa: E402
 from iot.core.parameters import PruningParameters, RelaxedObjective, SolverParameters  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import default_registrations_root, descriptors, read_ply, standardise  # noqa: E402
-from experiments.harness.faust_match import cost_tensor, match  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import default_registrations_root, descriptors, read_ply, standardise  # noqa: E402
+from experiments.studies.iot.harness.faust_match import cost_tensor, match  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.solver import box_simplex  # noqa: E402
+from experiments.studies.iot.harness.solver import box_simplex  # noqa: E402
 
 DEFAULT_ROOT = str(default_registrations_root())
 

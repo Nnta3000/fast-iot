@@ -29,10 +29,10 @@ if str(_REPO_ROOT) not in sys.path:
 import numpy.typing as npt  # noqa: E402
 from jaxtyping import Float  # noqa: E402
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.driver import run_cells  # noqa: E402
-from experiments.harness.records import format_table, summarise, verdict  # noqa: E402
-from experiments.harness.registry import features  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.driver import run_cells  # noqa: E402
+from experiments.records import format_table, summarise, verdict  # noqa: E402
+from experiments.studies.iot.harness.registry import features  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "feature": "DINOv2 vit_small_patch14_dinov2, patch tokens pooled to 4x4, PCA (pooled mean)",

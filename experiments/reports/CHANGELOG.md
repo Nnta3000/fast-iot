@@ -3,6 +3,16 @@
 Newest first. One line per change. This file records **organisational** changes; scientific
 corrections live inside the report they correct.
 
+## 2026-12-10 — experiment tree ownership
+
+`experiments/harness` moved to `experiments/studies/iot/harness`; it is iOT-only and no longer
+looks like shared infrastructure. `RunRecord`/`RunLog` moved to `experiments/records.py`, and
+`preflight` moved to `experiments/preflight.py`, so the generic launcher no longer reaches into the
+iOT tree. The three flow-matching studies were consolidated under
+`experiments/studies/flow_matching/{coupling,headroom,cost_learning}`; module paths and job files
+were updated, while record directories keep their historical names. No experimental number changed.
+
+
 ## 2026-12-07 — Dutch marriage sanity check (negative)
 
 Added `studies/iot/real/dutch_marriage/` (driver + canonical study README) and its row in the
@@ -476,7 +486,7 @@ area".
 ## 2026-11-09 — FAUST preliminary tests: gates 6.0–6.3 pass
 
 **New study** `studies/iot/real/faust/` with `data_check.py` (gate 6.0) and `gates.py` (gates 6.1–6.3), plus
-`experiments/harness/faust.py` — a minimal PLY reader and descriptor primitives (`vertex_areas`,
+`experiments/studies/iot/harness/faust.py` — a minimal PLY reader and descriptor primitives (`vertex_areas`,
 `cotangent_laplacian`, `spectral_basis`, `heat_kernel_signature`), because **no mesh library is installed**.
 
 **Results** (`reports/current/FAUST_PRELIMINARY_REPORT.md`): gate 6.0 passes on all 100 registrations

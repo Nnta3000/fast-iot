@@ -194,7 +194,7 @@ two layers:
 - checks `MemAvailable` first and refuses if `< budget + 2 GB`;
 - runs `nice -n 19 ionice -c3`; no address-space limit (it would break CUDA).
 
-**Watchdog (`experiments/harness/watchdog.py`).** A daemon thread in the driver that aborts with
+**Watchdog (`experiments/studies/iot/harness/watchdog.py`).** A daemon thread in the driver that aborts with
 `os._exit(125)` if either the process RSS exceeds the stated budget or system `MemAvailable` drops below
 1.5 GB. **Measured: it trips correctly** (allocating 2.4 GB under a 0.5 GB budget aborted at 2.08 GB with
 exit 125) and does not fire on normal completion.
@@ -248,8 +248,8 @@ Every study writes `run.log` and `records.json` into `experiments/out/<study>/`.
 | `.../phase_b.py` | loop vs dense LP at one m |
 | `.../phase_c.py` | loop scaling in m |
 | `.../cheap_items.py` | pixel baseline + paired window table (`--no-features` for NumPy only) |
-| `experiments/harness/dinov2.py` | generic DINOv2 pool4 encoder (arrays in, features out) |
-| `experiments/harness/cache.py` | slice/feature cache |
+| `experiments/studies/iot/harness/dinov2.py` | generic DINOv2 pool4 encoder (arrays in, features out) |
+| `experiments/studies/iot/harness/cache.py` | slice/feature cache |
 | `src/iot/relaxed/loop_regret.py` | the relaxed loop; `solver_floor` + scan tolerance floor added |
 
 ---

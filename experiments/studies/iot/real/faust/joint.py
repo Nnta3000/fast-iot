@@ -58,9 +58,9 @@ from iot.core.features import FeatureMap  # noqa: E402
 from iot.core.problem import InverseOTProblem  # noqa: E402
 
 from iot.relaxed.master_regret import regret_objective  # noqa: E402
-from experiments.harness.faust import geodesic_matrix, surface_area  # noqa: E402
-from experiments.harness.faust_match import geodesic_errors, match  # noqa: E402
-from experiments.harness.records import RunRecord  # noqa: E402
+from experiments.studies.iot.harness.faust import geodesic_matrix, surface_area  # noqa: E402
+from experiments.studies.iot.harness.faust_match import geodesic_errors, match  # noqa: E402
+from experiments.records import RunRecord  # noqa: E402
 from experiments.studies.iot.real.faust.correspondence import (  # noqa: E402
     _sample_index,
     descriptors,

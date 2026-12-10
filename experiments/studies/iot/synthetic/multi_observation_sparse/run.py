@@ -45,7 +45,7 @@ from iot.core.theta import SimplexTheta  # noqa: E402
 from iot.sparse.bundle_multi import solve_bundle_multi  # noqa: E402
 from iot.sparse.features import PointDistanceFeatures  # noqa: E402
 from iot.sparse.sparse_ot import solve_sparse_ot  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
 from experiments.studies.iot.synthetic.multi_observation_sparse.reference import (  # noqa: E402
     dense_frank_wolfe,
     dense_joint_lp,

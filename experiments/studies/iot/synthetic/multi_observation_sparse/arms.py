@@ -43,7 +43,7 @@ from iot.core.features import FeatureMap
 from iot.sparse.bundle_multi import solve_bundle_multi
 from iot.sparse.features import DistanceProfileFeatures
 from iot.sparse.sparse_ot import solve_sparse_ot
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records
 
 OUT = Path("experiments/out/multi_observation_sparse/arms")
 

@@ -24,8 +24,8 @@ import numpy as np
 import pytest
 
 from iot.core.features import SquaredDifferenceFeatures
-import experiments.harness.faust as faust_module
-from experiments.harness.faust import (
+import experiments.studies.iot.harness.faust as faust_module
+from experiments.studies.iot.harness.faust import (
     FaustError,
     cotangent_laplacian,
     default_registrations_root,

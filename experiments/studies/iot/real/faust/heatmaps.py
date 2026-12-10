@@ -46,8 +46,8 @@ import matplotlib.pyplot as plt  # noqa: E402
 from matplotlib.collections import PolyCollection  # noqa: E402
 
 from iot.core.features import SquaredDifferenceFeatures  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import (  # noqa: E402
     default_registrations_root,
     FaustMesh,
     geodesic_matrix,
@@ -55,14 +55,14 @@ from experiments.harness.faust import (  # noqa: E402
     read_ply,
     surface_area,
 )
-from experiments.harness.records import (  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.faust_match import (  # noqa: E402
+from experiments.studies.iot.harness.faust_match import (  # noqa: E402
     cost_matrix,
     geodesic_errors,
     match,

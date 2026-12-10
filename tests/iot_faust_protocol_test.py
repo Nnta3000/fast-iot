@@ -20,8 +20,8 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from experiments.harness.faust import DescriptorScaler, diameter
-from experiments.harness.records import RunRecord, summarise
+from experiments.studies.iot.harness.faust import DescriptorScaler, diameter
+from experiments.records import RunRecord, summarise
 from experiments.studies.iot.real.faust.challenge import ChallengeConfig, inter_pairs, intra_pairs
 
 

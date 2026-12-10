@@ -50,9 +50,9 @@ from iot.core.edges import EdgeSet  # noqa: E402
 from iot.core.parameters import cost_std  # noqa: E402
 from iot.entropic.inner_f import sinkhorn_sweeps_on_f, solve_inner_on_f  # noqa: E402
 from iot.entropic.soft_master import soft_master  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.lib.planting import plant_instance  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.lib.planting import plant_instance  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
 
 SIZES: tuple[int, ...] = (120, 300)
 REL_EPS_GRID: tuple[float, ...] = (0.25, 0.1, 0.05)

@@ -43,17 +43,17 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.registry import features  # noqa: E402
-from experiments.harness.solver import (  # noqa: E402
+from experiments.studies.iot.harness.registry import features  # noqa: E402
+from experiments.studies.iot.harness.solver import (  # noqa: E402
     diagonal_cost,
     fit_full_lp,
     matching_hit,
@@ -300,7 +300,7 @@ def _geometry(data: dict[str, object], labelled: np.ndarray) -> tuple[Float[np.n
     CN: 用 F2 的 G2（在池上拟合、对任意集合只变换不重拟合）把这个集合放到评分空间。
     EN: put a set in the scoring space with F2's G2 (fitted on the pool, transform-only for other sets).
     """
-    from experiments.harness.registry import apply_geometry, fit_geometry  # noqa: PLC0415
+    from experiments.studies.iot.harness.registry import apply_geometry, fit_geometry  # noqa: PLC0415
 
     x, y, pool = data["x"], data["y"], data["pool_subjects"]
     stats = fit_geometry(x[pool], y[pool], "G2")

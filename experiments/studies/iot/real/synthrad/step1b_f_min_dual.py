@@ -46,10 +46,10 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from iot.core.features import DiagonalWeightFeatures  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.datasets import reduce_features, stream_features  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
-from experiments.harness.synthrad import discover_patients  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.datasets import reduce_features, stream_features  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.synthrad import discover_patients  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "stage": "1b — |F_min| at smaller epsilon, dual solved by L-BFGS instead of Sinkhorn sweeps",

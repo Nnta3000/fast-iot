@@ -68,13 +68,13 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.cache import read_slices, save_slices, slices_path  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.dinov2 import encode_pool4, pca_apply, pca_fit  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
-from experiments.harness.registry import apply_geometry, fit_geometry  # noqa: E402
-from experiments.harness.solver import diagonal_cost, fit_full_lp  # noqa: E402
-from experiments.harness.synthrad import (  # noqa: E402
+from experiments.studies.iot.harness.cache import read_slices, save_slices, slices_path  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.dinov2 import encode_pool4, pca_apply, pca_fit  # noqa: E402
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import diagonal_cost, fit_full_lp  # noqa: E402
+from experiments.studies.iot.harness.synthrad import (  # noqa: E402
     CT_WINDOW,
     IMAGE_SIZE,
     MIN_MASK_AREA,
@@ -240,7 +240,7 @@ def nmi_cost(mr: Float[np.ndarray, "n pixels"], ct: Float[np.ndarray, "n pixels"
     """CN: 像素互信息代价（负 MI，GPU 分块）。EN: pixel mutual-information cost (negative MI, GPU-batched)."""
     import torch  # noqa: PLC0415
 
-    from experiments.harness.e1_metrics import _square  # noqa: PLC0415
+    from experiments.studies.iot.harness.e1_metrics import _square  # noqa: PLC0415
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     a = torch.tensor(np.stack([_square(mr[i], size=size).ravel() for i in range(mr.shape[0])]),

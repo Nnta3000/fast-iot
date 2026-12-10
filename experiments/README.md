@@ -4,7 +4,8 @@ Experiments for inverse OT and for the OT solvers it uses. Run from the reposito
 `pip install -e .`.
 
 **This file is the index.** If you are looking for "the current code", it is
-`harness/` (shared machinery) plus `studies/` (the science).
+`studies/iot/harness/` (iOT/OT machinery) plus `studies/` (the science). Flow-matching studies use
+`src/flow_matching/` instead.
 
 ## Rendered documentation
 
@@ -23,10 +24,10 @@ Experiments answer two different kinds of question, and the directories say whic
 | **`studies/iot/synthetic/`** | **generated in-process** | does the solver solve it, how fast, does it certify? |
 | **`studies/ot/`** | **generated point clouds** | HELLO-OT component cost: scan, inner solver, CuPDLPx master |
 | **`studies/flow_matching/`** | toy generative data | does an exact/global coupling beat minibatch OT at equal steps? |
-| **`studies/flow_matching_headroom/`** | toys + CIFAR-10 | is there headroom beyond W2 OT for a model-aligned / teacher coupling? |
-| **`studies/flow_matching_cost_learning/`** | toy generative data | does a learned cost beat fixed L2 on a soft-target / anchor objective? |
+| **`studies/flow_matching/headroom/`** | toys + CIFAR-10 | is there headroom beyond W2 OT for a model-aligned / teacher coupling? |
+| **`studies/flow_matching/cost_learning/`** | toy generative data | does a learned cost beat fixed L2 on a soft-target / anchor objective? |
 | `benchmarks/` | frozen instances | cross-method comparison under a fixed protocol |
-| `harness/` | — | shared machinery: config, preprocessing, splits, records, metrics, gates |
+| `studies/iot/harness/` | — | iOT/OT-only machinery: config, preprocessing, splits, records, metrics, gates |
 
 Everything else is support or history: `reports/` (what to cite), `theory/` (proofs), `out/`
 (run results, git-ignored), `legacy/` (retired code, git-ignored).
@@ -35,18 +36,19 @@ Everything else is support or history: `reports/` (what to cite), `theory/` (pro
 
 ```
 experiments/
-├── harness/                     shared machinery — the only place preprocessing/splits/records live
 ├── studies/
 │   ├── iot/
+│   │   ├── harness/             iOT/OT-only machinery — not for flow matching
 │   │   ├── real/                t1t2/, synthrad/, faust/, nyc_taxi/, dutch_marriage/
 │   │   └── synthetic/           scaling/, marginals/, families/, methods/,
 │   │                            multi_observation_sparse/, planted_shared_theta/,
 │   │                            inverse_cost_recovery/
 │   ├── ot/                      hello_scan_benchmark, hello_solver_benchmark,
 │   │                            cupdlpx_master_benchmark
-│   ├── flow_matching/           v1/v2 coupling-pool study (toys)
-│   ├── flow_matching_headroom/  headroom beyond W2 OT: toys + CIFAR server script
-│   └── flow_matching_cost_learning/  learned cost on toys (soft-target / anchor arms)
+│   └── flow_matching/
+│       ├── coupling/            v1/v2 coupling-pool study (toys)
+│       ├── headroom/            headroom beyond W2 OT: toys + CIFAR server script
+│       └── cost_learning/       learned cost on toys (soft-target / anchor arms)
 ├── benchmarks/                  frozen cross-method contract (PROTOCOL.md)
 ├── theory/                      CONVERGENCE_PROOF.typ, HierarchicalIOT.typ
 ├── reports/                     citable results; reports/README.md is the index
@@ -92,8 +94,8 @@ Every leaf study directory has a local `README.md` with the question, entry poin
 | `inverse_cost_recovery` | relaxed arm on Ma et al.'s cost-recovery benchmark | `reports/current/` |
 | `methods` | the e0–e3 reference questions from `AGENTS.md` §5 | none (reference/toolbox) |
 
-The scaling, marginals and families studies are driven by `harness/lib/` generators (`planting`,
-`marginals`, `families`) and `harness/lib/runner.py`; every record carries a full `RunSpec`, so
+The scaling, marginals and families studies are driven by `studies/iot/harness/lib/` generators (`planting`,
+`marginals`, `families`) and `studies/iot/harness/lib/runner.py`; every record carries a full `RunSpec`, so
 results from different studies merge and cite directly.
 
 ### `studies/ot/`
@@ -106,21 +108,17 @@ results from different studies merge and cite directly.
 
 ### `studies/flow_matching/`
 
-The v1/v2 coupling-pool study on toys. Records are in `out/records/flow_matching_coupling_v1/`
-and `out/records/flow_matching_coupling_v2/`; there is no citable report yet, so no number may be
-cited from this study.
+Forward OT for generative modelling. The training code is `src/flow_matching`; these directories
+are configs, thin runners and analysis. `studies/flow_matching/README.md` is the index.
 
-### `studies/flow_matching_headroom/`
+| subdirectory | question | report |
+|---|---|---|
+| `coupling/` | v1/v2 coupling-pool study on toys | `coupling/README.md` (v2; v1 superseded) |
+| `headroom/` | headroom beyond W2 OT: toys + CIFAR-10 | `headroom/README.md`, `LEVEL0_*` reports |
+| `cost_learning/` | learned/fixed alternative cost on toys | `cost_learning/README.md`, `RESULTS*.md` |
 
-Headroom beyond W2 OT: toys + CIFAR-10. The protocol and the Level 0 gate are in the study
-`README.md` and `LEVEL0_GATE_REPORT.md`; the Section 4 exploratory report is
-`LEVEL0_SECTION4_REPORT.md`. Records are in `out/flow_matching_headroom/` (git-ignored).
-
-### `studies/flow_matching_cost_learning/`
-
-Learned cost on toys. The study `README.md`, `RESULTS.md`, `RESULTS_ANCHOR.md` and
-`RESULTS_ANCHOR_STUDENT.md` are the reports; records are in `out/flow_matching_cost_learning/`
-(git-ignored).
+Records keep their historical names under `out/records/flow_matching_coupling_v{1,2}/`,
+`out/flow_matching_headroom/` and `out/flow_matching_cost_learning/` (git-ignored).
 
 ### `benchmarks/`
 
@@ -166,10 +164,10 @@ studies/<axis>/<study>/
 A driver may be **short**. It must not contain:
 
 - its own data preamble (load split, discover, stream, reduce, subset) — that is
-  `harness/datasets.py`;
+  `studies/iot/harness/datasets.py`;
 - its own solver assembly (`plan`, `theta_set`, `RegretMasterSolver`, `fit_full_lp`) — that is
-  `harness/fit.py`;
-- its own JSON schema — that is `harness/records.py`.
+  `studies/iot/harness/solver.py`;
+- its own JSON schema — that is `experiments/records.py`.
 
 If answering a question would need a new file, first ask whether it is a **new axis value** for an
 existing study (`--family`, `--marginal`, `--k`, `--engine`). It usually is.
@@ -183,7 +181,7 @@ files, one question. Files that do this are retired to `legacy/`, not extended.
 - **A number belongs in a report only with its config** (instance, `K`, seed, budget, code path,
   backend). If you cannot state the config, the number is not usable (`AGENTS.md` §7.1).
 - **Backend is stated in every table**: `cupdlpx` (the production path) or `highs` (reference only).
-- **A pairing metric must pass `harness/discriminates.py`** before it is used to evaluate anything:
+- **A pairing metric must pass `studies/iot/harness/discriminates.py`** before it is used to evaluate anything:
   it must beat the **same-centre** control, not just the random floor.
 - **A learned θ is applied in the space it was fitted in**, asserted in code, not by comment.
 - **No silent fallbacks**: a failed fit prints `FAILED` and is excluded; it is never replaced by

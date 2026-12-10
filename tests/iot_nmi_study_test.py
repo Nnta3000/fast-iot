@@ -144,7 +144,7 @@ def test_learned_theta_used_in_fitted_geometry() -> None:
     EN: theta must be applied in the geometry it was fitted in. An earlier version fitted in G2 but scored
         in the raw space, turning 0.863 into 0.549; this test pins the "same space" invariant.
     """
-    from experiments.harness.registry import apply_geometry, fit_geometry, geometry
+    from experiments.studies.iot.harness.registry import apply_geometry, fit_geometry, geometry
 
     rng = np.random.default_rng(12)
     x: Float[np.ndarray, "subjects d"] = rng.normal(size=(60, 8))

@@ -34,7 +34,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[5]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.records import RunRecord, format_table, summarise  # noqa: E402
+from experiments.records import RunRecord, format_table, summarise  # noqa: E402
 
 OUT = _REPO_ROOT / "experiments" / "out" / "sanity" / "curve"
 COMMAND = (".venv/bin/python -u -m experiments.studies.iot.real.t1t2.sanity.run --check curve "

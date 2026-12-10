@@ -49,10 +49,10 @@ from iot.entropic.joint_reference import (  # noqa: E402
     simplex_kkt,
     solve,
 )
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.lib.planting import plant_instance  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.lib.planting import plant_instance  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
 
 SIZES: tuple[int, ...] = (300, 450, 675, 1000, 1500)
 REL_EPS_GRID: tuple[float, ...] = (0.5, 0.25, 0.1)

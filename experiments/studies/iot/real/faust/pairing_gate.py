@@ -38,22 +38,22 @@ _REPO_ROOT = Path(__file__).resolve().parents[5]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import (  # noqa: E402
     default_registrations_root,
     geodesic_matrix,
     read_ply,
     shared_index,
     surface_area,
 )
-from experiments.harness.faust_match import cost_matrix, geodesic_errors  # noqa: E402
-from experiments.harness.nicp_pairing import (  # noqa: E402
+from experiments.studies.iot.harness.faust_match import cost_matrix, geodesic_errors  # noqa: E402
+from experiments.studies.iot.harness.nicp_pairing import (  # noqa: E402
     decode_argmin,
     decode_transport,
     diagnose,
 )
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, write_records  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import RunLog, RunRecord, write_records  # noqa: E402
 from experiments.studies.iot.real.faust.correspondence import (  # noqa: E402
     descriptors,
     fit_theta,

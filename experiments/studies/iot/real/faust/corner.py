@@ -55,18 +55,18 @@ from iot.core.parameters import (  # noqa: E402
 from iot.core.problem import InverseOTProblem  # noqa: E402
 from iot.core.theta import SimplexTheta  # noqa: E402
 from iot.relaxed.loop_regret import solve_inverse_ot_regret  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import default_registrations_root, read_ply  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import default_registrations_root, read_ply  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.faust import descriptors, standardise  # noqa: E402
-from experiments.harness.master_probe import RecordingMaster  # noqa: E402
+from experiments.studies.iot.harness.faust import descriptors, standardise  # noqa: E402
+from experiments.studies.iot.harness.master_probe import RecordingMaster  # noqa: E402
 
 DEFAULT_ROOT = str(default_registrations_root())
 

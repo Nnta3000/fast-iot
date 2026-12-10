@@ -59,9 +59,9 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from iot.core.features import DenseFeatureTensor  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.lib.planting import plant_instance  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.lib.planting import plant_instance  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
@@ -71,7 +71,7 @@ from experiments.harness.records import (  # noqa: E402
 from iot.core.edges import EdgeSet  # noqa: E402
 from iot.core.problem import InverseOTProblem  # noqa: E402
 from iot.relaxed.master_regret import RegretMasterSolver  # noqa: E402
-from experiments.harness.solver import box_simplex  # noqa: E402
+from experiments.studies.iot.harness.solver import box_simplex  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "question": "do row-only / column-only features absorb theta mass under a sparse theta_star, does "
@@ -84,7 +84,7 @@ PROVENANCE: dict[str, object] = {
     "why_sparse": "with the generator's default uniform theta_star every coordinate must be positive, so the "
                   "admissible set is forced to the interior and neither the absorbed columns nor a scale "
                   "change can be seen -- the requirement, not the solver, is degenerate",
-    "engine": "experiments.harness.solver.fit_full_lp (dense regret LP on all edges), solver = highs "
+    "engine": "experiments.studies.iot.harness.solver.fit_full_lp (dense regret LP on all edges), solver = highs "
               "(CPU reference; the production master is CuPDLPx and is irrelevant here)",
     "centring": "phi_c[e] = phi[e] - rowmean_i phi[i,.] - colmean_j phi[.,j] + grand mean",
     "standardisation": "each column divided by its own std over the grid",
