@@ -59,7 +59,7 @@ def _pages() -> list[Page]:
         ("AGENTS.md", "content/00_contract.md"),
         ("experiments/README.md", "content/10_overview.md"),
         ("experiments/scripts/README.md", "content/70_scripts.md"),
-        ("experiments/harness/README.md", "content/55_harness.md"),
+        ("experiments/studies/iot/harness/README.md", "content/55_harness.md"),
         ("data/README.md", "content/80_support/data.md"),
         ("cache/README.md", "content/80_support/cache.md"),
     ]

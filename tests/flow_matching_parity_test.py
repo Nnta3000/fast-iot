@@ -238,7 +238,7 @@ def test_legacy_mac_error_parity() -> None:
     if str(_REPO_ROOT) not in sys.path:
         sys.path.insert(0, str(_REPO_ROOT))
     legacy = pytest.importorskip(
-        "experiments.studies.flow_matching_headroom.common",
+        "experiments.studies.flow_matching.headroom.common",
         reason="the legacy headroom study is not importable in this checkout",
     )
 

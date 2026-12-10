@@ -5,9 +5,9 @@ from __future__ import annotations
 import numpy as np
 import torch
 
-from experiments.studies.flow_matching_headroom import level0_gate as gate
-from experiments.studies.flow_matching_headroom import level0_metrics as metrics
-from experiments.studies.flow_matching_headroom import level0_section4 as section4
+from experiments.studies.flow_matching.headroom import level0_gate as gate
+from experiments.studies.flow_matching.headroom import level0_metrics as metrics
+from experiments.studies.flow_matching.headroom import level0_section4 as section4
 
 
 def test_targets_are_finite_and_in_support() -> None:
