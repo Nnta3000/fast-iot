@@ -169,6 +169,10 @@ def cifar() -> None:
     paired(("teacher_routed_ot", 128), ("w2_mb", 128), "teacher_routed_ot - w2_mb")
     paired(("w2_mb", 1024), ("w2_mb", 128), "w2_mb p1024 - w2_mb p128")
     paired(("reflow_ref", 128), ("w2_mb", 128), "reflow_ref - w2_mb (reference)")
+    print("learned-cost decision at NFE 4 (candidate - baseline; negative means the candidate is better)")
+    for learned in ("learned_diag", "learned_maha", "learned_maha_pool"):
+        paired((learned, 128), (f"{learned}_control", 128), f"{learned} - its control")
+        paired((learned, 128), ("w2_sinkhorn", 128), f"{learned} - w2_sinkhorn")
 
 
 def main(argv: list[str] | None = None) -> int:

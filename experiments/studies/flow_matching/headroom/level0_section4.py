@@ -32,6 +32,8 @@ from torch import nn
 
 from experiments.records import RunRecord, write_records
 from flow_matching.compat import VelocityMLP
+from flow_matching.couplings.learned import sinkhorn_plan_torch
+from flow_matching.couplings.mac import mac_cost_fast
 from experiments.studies.flow_matching.headroom.level0_gate import (
     BATCH,
     EMA_DECAY,
@@ -87,6 +89,18 @@ ARMS: tuple[ArmSpec, ...] = (
     ArmSpec("learned_cost_mlp_128_p1e-2", "mlp", penalty=1e-2),
     ArmSpec("learned_cost_control_p1e-3", "control", penalty=1e-3),
     ArmSpec("learned_cost_control_p1e-2", "control", penalty=1e-2),
+    ArmSpec("learned_cost_diag_128_p1e-3", "diag", penalty=1e-3),
+    ArmSpec("learned_cost_diag_128_p1e-2", "diag", penalty=1e-2),
+    ArmSpec("learned_cost_maha_128_p1e-3", "maha", penalty=1e-3),
+    ArmSpec("learned_cost_maha_128_p1e-2", "maha", penalty=1e-2),
+    ArmSpec("learned_cost_rbf_128_p1e-3", "rbf", penalty=1e-3),
+    ArmSpec("learned_cost_rbf_128_p1e-2", "rbf", penalty=1e-2),
+    ArmSpec("learned_cost_diag_control_128_p1e-3", "diag_control", penalty=1e-3),
+    ArmSpec("learned_cost_diag_control_128_p1e-2", "diag_control", penalty=1e-2),
+    ArmSpec("learned_cost_maha_control_128_p1e-3", "maha_control", penalty=1e-3),
+    ArmSpec("learned_cost_maha_control_128_p1e-2", "maha_control", penalty=1e-2),
+    ArmSpec("learned_cost_rbf_control_128_p1e-3", "rbf_control", penalty=1e-3),
+    ArmSpec("learned_cost_rbf_control_128_p1e-2", "rbf_control", penalty=1e-2),
 )
 
 
@@ -100,7 +114,8 @@ def _config(name: str, width: int, seed: int, spec: ArmSpec) -> dict[str, object
     return {"stage": "level0_section4", "dataset": name, "arm": spec.name, "seed": seed, "width": width,
             "steps": STEPS, "batch": BATCH, "k_fraction": K_FRACTION, "lambda": spec.lam,
             "penalty": spec.penalty, "base": spec.base, "pool": PLAN_POOL if spec.method in
-            ("linear", "mlp", "control") else BATCH, "sinkhorn_iters": COST_ITERS,
+            ("linear", "mlp", "control", "diag", "maha", "rbf", "diag_control", "maha_control", "rbf_control")
+            else BATCH, "sinkhorn_iters": COST_ITERS,
             "sinkhorn_reg": 0.1, "ema": EMA_DECAY, "lr": 1e-3, "warmup": WARMUP,
             "nfe": 0, "device": "cuda" if torch.cuda.is_available() else "cpu", "commit": _commit()}
 
@@ -123,47 +138,13 @@ def _w2_columns(x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
 
 
 def _mac_error_pairs(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: per-pair MAC error, averaged over t=0 and t=1, stop-gradient. CN: 每对 MAC 误差，t=0/1 平均，stop-grad。"""
-    with torch.no_grad():
-        zero = torch.zeros(x0.shape[0], 1, device=x0.device)
-        one = torch.ones(x0.shape[0], 1, device=x0.device)
-        left = model(x0, zero) + x0
-        right = model(x1, one) - x1
-        first = ((left - x1) ** 2).sum(1)
-        second = ((x0 - right) ** 2).sum(1)
-    return 0.5 * (first + second)
+    """EN: per-pair MAC error, the diagonal of the library's endpoint cost. CN: 逐对 MAC 误差，取库端点代价的对角线。"""
+    return torch.diagonal(mac_cost_fast(model, x0, x1))
 
 
 def _mac_error_matrix(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: full B x B MAC error matrix, stop-gradient. CN: 完整 B x B MAC 误差矩阵，stop-grad。"""
-    with torch.no_grad():
-        zero = torch.zeros(x0.shape[0], 1, device=x0.device)
-        one = torch.ones(x1.shape[0], 1, device=x1.device)
-        left = model(x0, zero) + x0
-        right = model(x1, one) - x1
-        first = ((left[:, None, :] - x1[None, :, :]) ** 2).sum(-1)
-        second = ((x0[:, None, :] - right[None, :, :]) ** 2).sum(-1)
-    return 0.5 * (first + second)
-
-
-def _sinkhorn_grad(cost: torch.Tensor, *, rel_reg: float = 0.1, iters: int = COST_ITERS) -> torch.Tensor:
-    """EN: differentiable log-domain Sinkhorn, fixed 50 unrolled iterations. CN: 可微对数域 Sinkhorn，固定 50 次展开。"""
-    side = int(cost.shape[0])
-    centred = cost - cost.mean(1, keepdim=True) - cost.mean(0, keepdim=True) + cost.mean()
-    eps = float(rel_reg) * float(centred.detach().std().clamp_min(1e-12))
-    kernel = -centred / eps
-    log_mass = -math.log(side)
-    u = torch.zeros(side, dtype=cost.dtype, device=cost.device)
-    v = torch.zeros(side, dtype=cost.dtype, device=cost.device)
-    for _ in range(int(iters)):
-        u = log_mass - torch.logsumexp(kernel + v[None, :], dim=1)
-        v = log_mass - torch.logsumexp(kernel + u[:, None], dim=0)
-    plan = torch.exp(kernel + u[:, None] + v[None, :])
-    if not torch.isfinite(plan).all():
-        raise FloatingPointError("learned-cost Sinkhorn produced a non-finite plan")
-    if abs(float(plan.detach().sum()) - 1.0) > 1e-2:
-        raise FloatingPointError("learned-cost Sinkhorn plan is not normalised")
-    return plan
+    """EN: full B x B MAC error matrix from `flow_matching.couplings.mac`. CN: 来自库的完整 B×B MAC 误差矩阵。"""
+    return mac_cost_fast(model, x0, x1)
 
 
 class LinearCost(nn.Module):
@@ -226,6 +207,96 @@ class MlpCost(nn.Module):
     def drift(self, x0: torch.Tensor, x1: torch.Tensor) -> float:
         """EN: sqrt penalty. CN: penalty 平方根。"""
         return float(self.penalty(x0, x1).detach().sqrt())
+
+
+class DiagCost(nn.Module):
+    """EN: c = sum_k exp(log_w_k) (x0_k - x1_k)^2, initialised at W2. CN: 对角学习代价，初始为 W2。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.log_weights = nn.Parameter(torch.zeros(2))
+
+    def forward(self, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+        """EN: cost matrix. CN: 代价矩阵。"""
+        difference = x0[:, None, :] - x1[None, :, :]
+        return (difference.square() * self.log_weights.exp()[None, None, :]).sum(-1)
+
+    def penalty(self, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+        """EN: squared deviation of the weights from one. CN: 权重相对 1 的平方偏差。"""
+        del x0, x1
+        return (self.log_weights.exp() - 1.0).square().sum()
+
+    def drift(self, x0: torch.Tensor, x1: torch.Tensor) -> float:
+        """EN: sqrt penalty. CN: penalty 的平方根。"""
+        return float(self.penalty(x0, x1).detach().sqrt())
+
+
+class MahalanobisCost(nn.Module):
+    """EN: c = (x0-x1)^T W (x0-x1), W = L L^T, initialised at W2. CN: 全 Mahalanobis，初始为 W2。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.lower = nn.Parameter(torch.eye(2))
+
+    def forward(self, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+        """EN: cost matrix. CN: 代价矩阵。"""
+        difference = x0[:, None, :] - x1[None, :, :]
+        transformed = difference @ self.lower.T
+        return transformed.square().sum(-1)
+
+    def penalty(self, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+        """EN: ||W-I||_F^2. CN: ||W-I||_F^2。"""
+        del x0, x1
+        matrix = self.lower @ self.lower.T
+        return (matrix - torch.eye(2, device=matrix.device)).square().sum()
+
+    def drift(self, x0: torch.Tensor, x1: torch.Tensor) -> float:
+        """EN: sqrt penalty. CN: penalty 的平方根。"""
+        return float(self.penalty(x0, x1).detach().sqrt())
+
+
+class RbfCost(nn.Module):
+    """EN: W2 plus a learned residual ARD-RBF term; alpha=0 at initialisation, so it starts exactly at W2. CN:
+    W2 加学习到的残差 ARD-RBF；初始 alpha=0，故从 W2 精确开始。"""
+
+    def __init__(self) -> None:
+        super().__init__()
+        self.log_length = nn.Parameter(torch.zeros(2))
+        self.raw_alpha = nn.Parameter(torch.zeros(()))
+
+    def forward(self, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+        """EN: cost matrix. CN: 代价矩阵。"""
+        difference = x0[:, None, :] - x1[None, :, :]
+        squared = difference.square()
+        alpha = torch.nn.functional.softplus(self.raw_alpha) - torch.nn.functional.softplus(
+            torch.zeros((), device=self.raw_alpha.device))
+        rbf = 1.0 - torch.exp(-0.5 * (squared / self.log_length.exp().square()[None, None, :]).sum(-1))
+        return squared.sum(-1) + alpha * rbf
+
+    def penalty(self, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
+        """EN: alpha^2 plus mean squared log-length deviation. CN: alpha^2 与 log 长度偏差均方。"""
+        del x0, x1
+        return self.raw_alpha.square() + self.log_length.square().mean()
+
+    def drift(self, x0: torch.Tensor, x1: torch.Tensor) -> float:
+        """EN: sqrt penalty. CN: penalty 的平方根。"""
+        return float(self.penalty(x0, x1).detach().sqrt())
+
+
+def _make_cost(method: str) -> nn.Module:
+    """EN: construct the learned cost for an arm (controls use the same module). CN: 构造臂的学习代价。"""
+    base = method.replace("_control", "")
+    if base == "linear":
+        return LinearCost()
+    if base == "mlp":
+        return MlpCost()
+    if base == "diag":
+        return DiagCost()
+    if base == "maha":
+        return MahalanobisCost()
+    if base == "rbf":
+        return RbfCost()
+    raise ValueError(f"unknown learned cost method: {method!r}")
 
 
 def _weighted_cfm_step(model: VelocityMLP, optimiser: torch.optim.Optimizer, x0: torch.Tensor, x1: torch.Tensor,
@@ -382,12 +453,13 @@ def _diagnose(spec: ArmSpec, model: VelocityMLP | None, cost: nn.Module | None, 
         generator = torch.Generator(device=device).manual_seed(seed_int_diag(name, width, seed, "macfull"))
         columns = torch.multinomial(plan.float(), 1, generator=generator).squeeze(1)
         return _plan_props(x0, x1, columns, exact)
-    if spec.method in ("linear", "mlp", "control"):
+    if spec.method in ("linear", "mlp", "control", "diag", "maha", "rbf",
+                       "diag_control", "maha_control", "rbf_control"):
         assert cost is not None
         pool_x0 = x0[:PLAN_POOL]
         pool_x1 = x1[:PLAN_POOL]
         exact_pool = _exact_columns(pool_x0, pool_x1)
-        plan = _sinkhorn_grad(cost(pool_x0, pool_x1), rel_reg=0.1, iters=COST_ITERS).detach()
+        plan = sinkhorn_plan_torch(cost(pool_x0, pool_x1), reg=0.1, iters=COST_ITERS).detach()
         generator = torch.Generator(device=device).manual_seed(seed_int_diag(name, width, seed, spec.name))
         rows = torch.randint(0, PLAN_POOL, (BATCH,), generator=generator, device=device)
         columns = torch.multinomial(plan[rows], 1, generator=generator).squeeze(1)
@@ -418,8 +490,9 @@ def _train(name: str, width: int, seed: int, spec: ArmSpec, device: str, log_pat
     state = _initial_state(name, width, seed, "level0-model")
     stats: dict[str, float] = {"train_seconds": 0.0, "coupling_seconds": 0.0, "plan_seconds": 0.0,
                                "extra_forward_evals": 0.0}
-    if spec.method in ("linear", "mlp", "control"):
-        cost: nn.Module = (LinearCost() if spec.method == "linear" else MlpCost()).to(device)
+    if spec.method in ("linear", "mlp", "control", "diag", "maha", "rbf",
+                       "diag_control", "maha_control", "rbf_control"):
+        cost: nn.Module = _make_cost(spec.method).to(device)
         cost_opt = torch.optim.Adam(cost.parameters(), lr=1e-3)
         generator = torch.Generator(device=device).manual_seed(seed_int_diag(name, width, seed, spec.name))
     elif spec.method == "mac_full":
@@ -489,17 +562,18 @@ def _train(name: str, width: int, seed: int, spec: ArmSpec, device: str, log_pat
                 columns = torch.multinomial(plan.float(), 1, generator=generator).squeeze(1)
                 stats["extra_forward_evals"] += 2.0
                 _cfm_step(model, optimiser, x0, x1[columns], t)
-        elif spec.method in ("linear", "mlp", "control"):
+        elif spec.method in ("linear", "mlp", "control", "diag", "maha", "rbf",
+                            "diag_control", "maha_control", "rbf_control"):
             assert cost is not None and cost_opt is not None and generator is not None
             pool_x0 = x0[:PLAN_POOL]
             pool_x1 = x1[:PLAN_POOL]
             error = _mac_error_matrix(ema.model, pool_x0, pool_x1)
-            if spec.method == "control":
+            if spec.method == "control" or spec.method.endswith("_control"):
                 permutation = torch.randperm(error.numel(), generator=generator, device=device)
                 error = error.flatten()[permutation].reshape_as(error)
             error = (error - error.mean()) / error.std().clamp_min(1e-6)
             matrix = cost(pool_x0, pool_x1)
-            plan = _sinkhorn_grad(matrix, rel_reg=0.1, iters=COST_ITERS)
+            plan = sinkhorn_plan_torch(matrix, reg=0.1, iters=COST_ITERS)
             cost_loss = (plan * error).sum() + spec.penalty * cost.penalty(pool_x0, pool_x1)
             cost_opt.zero_grad(set_to_none=True)
             cost_loss.backward()
