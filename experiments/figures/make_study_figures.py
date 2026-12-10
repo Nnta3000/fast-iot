@@ -110,7 +110,7 @@ def _mesh_panel(ax, mesh, values: np.ndarray, vmax: float, *, view: str = "front
 def build_f6() -> Path:
     """CN: **F6** —— 两对留出网格 × 四个 arm 的误差热图。EN: **F6** -- error heat maps, two held-out pairs
         by four arms, one shared colour scale per pair."""
-    from experiments.harness.faust import read_ply
+    from experiments.studies.iot.harness.faust import read_ply
 
     rows, _ = load_records(OUT / "faust_heatmaps" / "records.json")
     pairs = (("pair050-066", 66), ("pair056-071", 71))
@@ -841,7 +841,7 @@ def build_f13() -> Path:
 def build_f14() -> Path:
     """CN: **F14** —— 留出对上的错误顶点，画在人体表面上。EN: **F14** -- the wrongly matched vertices of a
         held-out pair, drawn on the human surface."""
-    from experiments.harness.faust import read_ply
+    from experiments.studies.iot.harness.faust import read_ply
 
     rows, _ = load_records(OUT / "faust_error_points" / "records.json")
     npz_path = OUT / "faust_error_points" / "errors_pair050-066.npz"

@@ -54,11 +54,11 @@ if str(_REPO_ROOT) not in sys.path:
 
 from iot.core.parameters import cost_std  # noqa: E402
 from iot.entropic.joint_reference import ReducedProblem, evaluate, simplex_kkt, solve  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, summarise, write_records  # noqa: E402
-from experiments.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
-from experiments.harness.solver import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import RunLog, RunRecord, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import (  # noqa: E402
     diagonal_cost,
     fit_full_lp,
     matching_hit,

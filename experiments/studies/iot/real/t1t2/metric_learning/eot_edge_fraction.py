@@ -44,8 +44,8 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from iot.entropic.inner_f import _evaluate_on_f, _segment_sum  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
 from experiments.studies.iot.real.t1t2.metric_learning.eot_inner_observations import (  # noqa: E402
     _edges_for, _instance)
 

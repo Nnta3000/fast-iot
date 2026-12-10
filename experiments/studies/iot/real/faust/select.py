@@ -43,16 +43,16 @@ if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
 from iot.core.features import SquaredDifferenceFeatures  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.faust import default_registrations_root, pair_geometry, read_ply, shared_index  # noqa: E402
-from experiments.harness.faust_match import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.faust import default_registrations_root, pair_geometry, read_ply, shared_index  # noqa: E402
+from experiments.studies.iot.harness.faust_match import (  # noqa: E402
     bootstrap_contrast,
     duality_gap,
     map_metrics,
     near_optimal_walk,
 )
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, summarise, write_records  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import RunLog, RunRecord, summarise, write_records  # noqa: E402
 from experiments.studies.iot.real.faust.correspondence import default_pairs, fit_theta  # noqa: E402
 
 DEFAULT_ROOT = str(default_registrations_root())

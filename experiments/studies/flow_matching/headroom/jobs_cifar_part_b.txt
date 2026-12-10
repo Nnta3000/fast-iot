@@ -1,0 +1,29 @@
+# Part B — large-pool W2 plans under the approved design.
+# One seed per job; run with: gpu_queue.sh --parallel --jobs 2 jobs_cifar_part_b.txt
+# Do not run this while jobs_cifar_all_phases.txt is still active.  The Phase B/C/D reflow job
+# (seed 1 onward) was not recorded as finished; confirm nvidia-smi is idle before starting.
+# P=128 Sinkhorn baseline is the existing cifar_w2_sinkhorn tag; it is not rerun.
+# Every pool=... uses one Sinkhorn plan, one sampled partner per row; P/128 steps per plan.
+# The P=128 reuse=64 job is the plan-reuse control.
+# The pool_w2_exact job is the full P=512 exact-vs-Sinkhorn check (3 seeds).
+#
+# P=8192 first so the longest jobs occupy both GPUs immediately.
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 0 --pool 8192 --pool-reuse 64 --tag cifar_pool_p8192_s0
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 1 --pool 8192 --pool-reuse 64 --tag cifar_pool_p8192_s1
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 2 --pool 8192 --pool-reuse 64 --tag cifar_pool_p8192_s2
+# P=2048.
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 0 --pool 2048 --pool-reuse 16 --tag cifar_pool_p2048_s0
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 1 --pool 2048 --pool-reuse 16 --tag cifar_pool_p2048_s1
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 2 --pool 2048 --pool-reuse 16 --tag cifar_pool_p2048_s2
+# P=512.
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 0 --pool 512 --pool-reuse 4 --tag cifar_pool_p512_s0
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 1 --pool 512 --pool-reuse 4 --tag cifar_pool_p512_s1
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 2 --pool 512 --pool-reuse 4 --tag cifar_pool_p512_s2
+# P=128 plan-reuse control.
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 0 --pool 128 --pool-reuse 64 --tag cifar_pool_p128_reuse64_s0
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 1 --pool 128 --pool-reuse 64 --tag cifar_pool_p128_reuse64_s1
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_sinkhorn --seeds 2 --pool 128 --pool-reuse 64 --tag cifar_pool_p128_reuse64_s2
+# Full exact P=512 check.
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_exact --seeds 0 --pool 512 --pool-reuse 4 --tag cifar_pool_p512_exact_s0
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_exact --seeds 1 --pool 512 --pool-reuse 4 --tag cifar_pool_p512_exact_s1
+python -m experiments.studies.flow_matching.headroom.cifar --steps 50000 --batch 128 --arms pool_w2_exact --seeds 2 --pool 512 --pool-reuse 4 --tag cifar_pool_p512_exact_s2

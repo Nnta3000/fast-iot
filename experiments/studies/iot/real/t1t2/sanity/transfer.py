@@ -36,17 +36,17 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
-from experiments.harness.solver import diagonal_cost  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import diagonal_cost  # noqa: E402
 from experiments.studies.iot.real.t1t2.metric_learning.run import select_iot  # noqa: E402
 
 FOLDS: int = 5

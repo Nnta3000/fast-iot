@@ -22,7 +22,7 @@ import time
 from concurrent.futures import ProcessPoolExecutor
 from pathlib import Path
 
-from experiments.harness.records import RunLog, RunRecord, write_records
+from experiments.records import RunLog, RunRecord, write_records
 from experiments.studies.iot.synthetic.multi_observation_sparse.arms import run_cell
 
 OUT = Path("experiments/out/multi_observation_sparse/arms/final")

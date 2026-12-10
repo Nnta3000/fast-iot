@@ -46,10 +46,10 @@ from iot import InverseOTProblem  # noqa: E402
 from iot.core.features import QuadraticFeatures  # noqa: E402
 from iot.relaxed.loop_regret import solve_inverse_ot_regret  # noqa: E402
 from iot.relaxed.master_regret import RegretMasterSolver  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
-from experiments.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
-from experiments.harness.solver import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import (  # noqa: E402
     box_simplex, diagonal_cost, matching_hit, rank_metrics)
 from experiments.studies.iot.real.t1t2.metric_learning.run import pair_hit  # noqa: E402
 

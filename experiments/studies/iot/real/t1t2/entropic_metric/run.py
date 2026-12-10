@@ -58,17 +58,17 @@ if str(_REPO_ROOT) not in sys.path:
 
 from iot.core.parameters import cost_std  # noqa: E402
 from iot.entropic.joint_reference import ReducedProblem, evaluate, simplex_kkt, solve  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.preflight import check as preflight_check  # noqa: E402
-from experiments.harness.records import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.preflight import check as preflight_check  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunLog,
     RunRecord,
     format_table,
     summarise,
     write_records,
 )
-from experiments.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
-from experiments.harness.solver import diagonal_cost, matching_hit, rank_metrics  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, features, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import diagonal_cost, matching_hit, rank_metrics  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "objective": "entropic joint master, PURE SIMPLEX (no box, no upper bound)",

@@ -59,9 +59,9 @@ from iot.core.features import DenseFeatureTensor, FeatureMap, RadialProfileFeatu
 from iot.core.problem import InverseOTProblem  # noqa: E402
 from iot.core.theta import SimplexTheta  # noqa: E402
 from iot.relaxed.master_regret import RegretMasterSolver  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.preflight import check as preflight_check, cuda_usable  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.preflight import check as preflight_check, cuda_usable  # noqa: E402
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "question": "on Ma et al. (2021) §5.1's discrete cost-recovery benchmark, what relative cost error does this "

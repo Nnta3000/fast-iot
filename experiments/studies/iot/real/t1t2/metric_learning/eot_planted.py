@@ -38,9 +38,9 @@ if str(_REPO_ROOT) not in sys.path:
 
 from iot.core.parameters import cost_std  # noqa: E402
 from iot.entropic.soft_loop import solve_entropic_soft  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.lib.planting import plant_instance  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.lib.planting import plant_instance  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
 
 SIZES: tuple[int, ...] = (500, 1000)
 REL_EPS_GRID: tuple[float, ...] = (0.25, 0.1)

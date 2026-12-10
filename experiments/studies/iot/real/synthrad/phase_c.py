@@ -36,11 +36,11 @@ from iot import InverseOTProblem  # noqa: E402
 from iot.core.features import DiagonalWeightFeatures  # noqa: E402
 from iot.relaxed.loop_regret import solve_inverse_ot_regret  # noqa: E402
 from iot.relaxed.master_regret import RegretMasterSolver  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog, format_table  # noqa: E402
-from experiments.harness.solver import box_simplex  # noqa: E402
-from experiments.harness.synthrad import discover_patients  # noqa: E402
-from experiments.harness.datasets import reduce_features, stream_features  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog, format_table  # noqa: E402
+from experiments.studies.iot.harness.solver import box_simplex  # noqa: E402
+from experiments.studies.iot.harness.synthrad import discover_patients  # noqa: E402
+from experiments.studies.iot.harness.datasets import reduce_features, stream_features  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "purpose": "loop scaling in m with the GPU master and the GPU scan",

@@ -39,8 +39,8 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunRecord, format_table, write_records  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunRecord, format_table, write_records  # noqa: E402
 from experiments.studies.iot.real.t1t2.nmi.run import (  # noqa: E402
     hungarian,
     load_pixels,

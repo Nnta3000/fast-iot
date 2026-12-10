@@ -52,16 +52,16 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
-from experiments.harness.solver import diagonal_cost, fit_full_lp  # noqa: E402
-from experiments.harness.synthrad import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.solver import diagonal_cost, fit_full_lp  # noqa: E402
+from experiments.studies.iot.harness.synthrad import (  # noqa: E402
     CT_WINDOW,
     discover_patients,
 )
 # CN: 数据工具已搬到 harness；这里 re-export，保持 5 个既有导入者不变。
 # EN: the data helpers moved to the harness; re-exported here so the five existing importers keep working.
-from experiments.harness.datasets import (  # noqa: E402, F401  (re-exported)
+from experiments.studies.iot.harness.datasets import (  # noqa: E402, F401  (re-exported)
     Table,
     build_table,
     cosine_cost,

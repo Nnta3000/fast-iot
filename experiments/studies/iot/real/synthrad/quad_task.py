@@ -43,12 +43,12 @@ from iot import InverseOTProblem  # noqa: E402
 from iot.core.features import QuadraticFeatures  # noqa: E402
 from iot.relaxed.loop_regret import solve_inverse_ot_regret  # noqa: E402
 from iot.relaxed.master_regret import RegretMasterSolver  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
-from experiments.harness.solver import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.solver import (  # noqa: E402
     box_simplex, diagonal_cost, fit_full_lp, matching_hit, rank_metrics)
-from experiments.harness.synthrad import discover_patients  # noqa: E402
-from experiments.harness.datasets import reduce_features, stream_features  # noqa: E402
+from experiments.studies.iot.harness.synthrad import discover_patients  # noqa: E402
+from experiments.studies.iot.harness.datasets import reduce_features, stream_features  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "question": "does quadratic iOT do the task (hit rate) on the same held-out pool as F2?",

@@ -56,10 +56,10 @@ if str(_REPO_ROOT) not in sys.path:
 
 from iot.core.features import DiagonalWeightFeatures  # noqa: E402
 from iot.core.parameters import cost_std as _cost_std  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.datasets import reduce_features, stream_features  # noqa: E402
-from experiments.harness.records import RunLog  # noqa: E402
-from experiments.harness.synthrad import discover_patients  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.datasets import reduce_features, stream_features  # noqa: E402
+from experiments.records import RunLog  # noqa: E402
+from experiments.studies.iot.harness.synthrad import discover_patients  # noqa: E402
 
 PROVENANCE: dict[str, object] = {
     "stage": "1 — static |F_min| at the full-grid entropic solution; NO loop",

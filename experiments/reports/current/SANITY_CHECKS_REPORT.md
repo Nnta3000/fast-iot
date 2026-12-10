@@ -50,7 +50,7 @@ The study name is `sanity` in every `RunRecord`, so one grep finds every row the
 | --- | --- | --- |
 | fit on a random `π̂`, score on the true pool: 0.010–0.018, *below* the 0.045 uniform reference | `current/REAL_PAIRS_REPORT.md` §3 | it starts from a scrambled plan; the fit is then asked to certify a plan that has no signal in it. It proves the machinery does not invent signal, not that the real fit has any |
 | a synthetic "correlated" generator whose `θ*` is uniform, where the returned θ is never uniform | `current/SERVER_TESTS_REPORT.md` §6.5 | synthetic, different question |
-| the chance floor is instrumented (`matching_hit` asserts a 0/1 oracle) | `experiments/harness/solver.py` | a guard, not an experiment |
+| the chance floor is instrumented (`matching_hit` asserts a 0/1 oracle) | `experiments/studies/iot/harness/solver.py` | a guard, not an experiment |
 
 **Now run:** `run.py --check null`. For each `(K, m, draw)`: pool `hit` of `COSINE` and `UNIFORM`
 (references that never see the labelling), and of the fit on the **true** pairs and on a **permuted**

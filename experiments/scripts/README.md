@@ -35,7 +35,7 @@ scripts/gpu_queue.sh --parallel --jobs 4 jobs.txt
 Its job lists now live in `benchmarks/jobs/`, and its output goes to `out/queue/<timestamp>/`
 (previously `gpu_bench/out/queue/`, which contradicted the "all output in `out/`" rule).
 It does **not** run the preflight itself; `run_batch` used to. Run
-`python -m experiments.harness.preflight --need-gpu` first on a fresh server.
+`python -m experiments.preflight --need-gpu` first on a fresh server.
 
 ## 3. `legacy/gpu_bench/` — what remains, and why you cannot run it
 

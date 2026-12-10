@@ -4,7 +4,7 @@ CN: headroom Stage 0 分析中训练预算过滤的回归测试。
 
 from __future__ import annotations
 
-from experiments.studies.flow_matching_headroom.analyse import _sw2_table
+from experiments.studies.flow_matching.headroom.analyse import _sw2_table
 
 
 def _record(*, steps: int, sw2: float, nfe: int = 1) -> dict:

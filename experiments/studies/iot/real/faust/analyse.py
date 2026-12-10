@@ -29,7 +29,7 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.records import (  # noqa: E402
+from experiments.records import (  # noqa: E402
     RunRecord,
     format_table,
     summarise,

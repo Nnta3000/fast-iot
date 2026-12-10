@@ -128,7 +128,7 @@ searching for them will not find them. Mapping (all confirmed absent from `exper
 | recorded | now |
 | --- | --- |
 | `experiments/core/{scan,pruning,edges_advance}.py` | `src/iot/core/…` |
-| `experiments/core/{planting,planting_sweep,brenier_toy,degenerate_natural}.py` | `experiments/harness/lib/planting.py` + `experiments/legacy/…` (drivers retired) |
+| `experiments/core/{planting,planting_sweep,brenier_toy,degenerate_natural}.py` | `experiments/studies/iot/harness/lib/planting.py` + `experiments/legacy/…` (drivers retired) |
 | `experiments/gpu_bench/jobs/brenier_ladder.txt` | `experiments/benchmarks/jobs/brenier_ladder.txt` |
 | `experiments/out/queue/<ts>/…` | server-side only, synced to `/srv/results/fast-iot/` |
 

@@ -91,10 +91,10 @@ job_log="${LOG_DIR}/${JOB_NAME}_${stamp}.log"
 #     look successful and are meaningless. `--skip-preflight` is for repeats after a confirmed check.
 if [[ "${SKIP_PREFLIGHT}" -eq 0 ]]; then
     preflight_out="${LOG_DIR}/../preflight/${JOB_NAME}_${stamp}.json"
-    if ! "${PYTHON_BIN:-${REPO_ROOT}/.venv/bin/python}" -m experiments.harness.preflight --out "${preflight_out}" \
+    if ! "${PYTHON_BIN:-${REPO_ROOT}/.venv/bin/python}" -m experiments.preflight --out "${preflight_out}" \
             >/dev/null 2>&1; then
         echo "REFUSED: preflight failed (see ${preflight_out}). Run it directly to see why:" >&2
-        echo "  python -m experiments.harness.preflight" >&2
+        echo "  python -m experiments.preflight" >&2
         exit 3
     fi
     echo "${JOB_NAME}: preflight ok" >&2

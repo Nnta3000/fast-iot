@@ -32,7 +32,7 @@ cost fails visibly across poses, and a standard evaluation protocol already exis
 | `select.py` | **direction A**: rank the near-optimal candidates on training-subject validation pairs and take only the winner to the held-out pairs | `python -m experiments.studies.iot.real.faust.select --n-sub 4000` |
 | `finalists.py` | **the two finalists at full resolution** with the τ grid extended downward, 3 seeds, paired bootstrap (driver only — the Sinkhorn arm needs more VRAM than this machine has free) | `python -m experiments.studies.iot.real.faust.finalists --n-sub 6890` |
 
-Loader and descriptor primitives live in `experiments/harness/faust.py` (`read_ply`, `vertex_areas`,
+Loader and descriptor primitives live in `experiments/studies/iot/harness/faust.py` (`read_ply`, `vertex_areas`,
 `cotangent_laplacian`, `spectral_basis`, `heat_kernel_signature`, `descriptors`, `standardise`,
 `shared_index`), because no general mesh library is installed — `trimesh`, `robust_laplacian`, `igl` and
 `open3d` are absent (`potpourri3d` alone is used, for geodesics).

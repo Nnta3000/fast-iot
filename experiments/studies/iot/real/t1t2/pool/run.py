@@ -31,11 +31,11 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.driver import make_split  # noqa: E402
-from experiments.harness.records import RunRecord, format_table, summarise, write_records  # noqa: E402
-from experiments.harness.registry import GeometryResult, geometry  # noqa: E402
-from experiments.harness.solver import (  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.driver import make_split  # noqa: E402
+from experiments.records import RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.registry import GeometryResult, geometry  # noqa: E402
+from experiments.studies.iot.harness.solver import (  # noqa: E402
     diagonal_cost,
     fit_full_lp,
     matching_hit,
@@ -163,7 +163,7 @@ def main(argv: list[str] | None = None) -> int:
     args = parser.parse_args(list(argv) if argv is not None else None)
     config = PoolConfig.from_namespace(args, parser)
 
-    from experiments.harness.registry import features  # noqa: PLC0415
+    from experiments.studies.iot.harness.registry import features  # noqa: PLC0415
 
     records: list[RunRecord] = []
     for k in config.ks:

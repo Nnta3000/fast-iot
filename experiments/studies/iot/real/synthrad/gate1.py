@@ -50,12 +50,12 @@ _REPO_ROOT = Path(__file__).resolve().parents[4]
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
-from experiments.harness.cache import read_slices, save_slices, slices_path  # noqa: E402
-from experiments.harness.config import RunConfig, build_parser  # noqa: E402
-from experiments.harness.e1_metrics import mask_iou, nmi, psnr, ssim  # noqa: E402
-from experiments.harness.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
-from experiments.harness.registry import apply_geometry, fit_geometry  # noqa: E402
-from experiments.harness.synthrad import (  # noqa: E402
+from experiments.studies.iot.harness.cache import read_slices, save_slices, slices_path  # noqa: E402
+from experiments.studies.iot.harness.config import RunConfig, build_parser  # noqa: E402
+from experiments.studies.iot.harness.e1_metrics import mask_iou, nmi, psnr, ssim  # noqa: E402
+from experiments.records import RunLog, RunRecord, format_table, summarise, write_records  # noqa: E402
+from experiments.studies.iot.harness.registry import apply_geometry, fit_geometry  # noqa: E402
+from experiments.studies.iot.harness.synthrad import (  # noqa: E402
     CT_WINDOW,
     IMAGE_SIZE,
     MIN_MASK_AREA,
@@ -317,7 +317,7 @@ def nmi_cost_matrix(mr: Float[np.ndarray, "m pixels"], ct: Float[np.ndarray, "n 
     """
     import torch  # noqa: PLC0415
 
-    from experiments.harness.e1_metrics import _square  # noqa: PLC0415
+    from experiments.studies.iot.harness.e1_metrics import _square  # noqa: PLC0415
 
     dev = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     a = torch.tensor(np.stack([_square(mr[i], size=size).ravel() for i in range(mr.shape[0])]),
@@ -606,7 +606,7 @@ def _features(mr: Float[np.ndarray, "n pixels"], ct: Float[np.ndarray, "n pixels
         PCA is fitted on **all pool slices of both modalities** (label-free); the geometry statistics likewise
         come from the pool.
     """
-    from experiments.harness.dinov2 import encode_pool4, pca_apply, pca_fit  # noqa: PLC0415
+    from experiments.studies.iot.harness.dinov2 import encode_pool4, pca_apply, pca_fit  # noqa: PLC0415
 
     if encoder == "dinov2":
         side = int(round(float(np.asarray(mr).shape[1]) ** 0.5))
