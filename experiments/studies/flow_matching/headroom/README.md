@@ -235,7 +235,29 @@ a P=8192 seed is about **1–1.5 h**, not the 14 h obtained by scaling the P=128
 launch-bound). The 4060 is slower than the A100; use these as conservative planning numbers. All 15 jobs on two
 GPUs should fit in roughly **6 h** wall, with P=8192 dominating.
 
+## Learned-cost battery (2026-12)
+
+**Question.** Under the plan-weighted MAC-error rule, does a learned metric cost beat squared Euclidean and its own
+permuted-error control? The 2-D families are `diag` (per-coordinate weights), `maha` (full 2×2 Mahalanobis) and
+`rbf` (W2 plus a residual ARD-RBF term), each with penalties `1e-3`/`1e-2` and a permuted-error control. All three
+start exactly at W2. The flow trains on the Sinkhorn plan under the learned cost; the cost is trained by the
+plan-weighted EMA model error.
+
+The implementation is the library path: `flow_matching.couplings.learned.sinkhorn_plan_torch` for the differentiable
+plan and `flow_matching.couplings.mac.mac_cost_fast` for the MAC target. The study adds only the cost families and
+the Section 4 orchestration. Jobs: `jobs_section4_learned_costs.txt` (12 arms, 4 instances, 5 seeds).
+
+```bash
+python -m experiments.studies.flow_matching.headroom.level0_section4 --profile \
+  --arms learned_cost_diag_128_p1e-2 learned_cost_maha_128_p1e-2 learned_cost_rbf_128_p1e-2
+experiments/scripts/gpu_queue.sh --parallel --jobs 2 \
+  experiments/studies/flow_matching/headroom/jobs_section4_learned_costs.txt
+python -m experiments.studies.flow_matching.headroom.level0_section4_report
+python -m experiments.studies.flow_matching.headroom.level0_section4_plots
+```
+
 ## What is not tested
 
-No inverse OT, no learned cost, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of
-the art. Stage 1 is a headroom screen, not a benchmark.
+No inverse OT, no HELLO, no CIFAR at the reference scale, no conditional CIFAR, no FFHQ, no state of the art. The
+2-D learned-cost battery is a cost-hypothesis screen, not inverse-OT regret. Stage 1 is a headroom screen, not a
+benchmark.

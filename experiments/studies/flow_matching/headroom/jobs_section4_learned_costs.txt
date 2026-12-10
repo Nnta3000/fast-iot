@@ -1,0 +1,20 @@
+# Level 0 Section 4 learned-cost battery (2026-12).
+# New costs only: the old arms and the gate baselines stay in the local Section 4 tree and are merged by
+# the report/plots. Copy experiments/out/flow_matching_headroom/{level0_gate,level0_section4} from the
+# local checkout before running, otherwise the comparison rows are absent.
+# One arm per job so the queue can spread them over both GPUs; completed runs are skipped and unfinished
+# runs resume from state.pt.
+# Run with: experiments/scripts/gpu_queue.sh --parallel --jobs 2 \
+#   experiments.studies.flow_matching.headroom/jobs_section4_learned_costs.txt
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_diag_128_p1e-3
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_diag_128_p1e-2
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_maha_128_p1e-3
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_maha_128_p1e-2
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_rbf_128_p1e-3
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_rbf_128_p1e-2
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_diag_control_128_p1e-3
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_diag_control_128_p1e-2
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_maha_control_128_p1e-3
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_maha_control_128_p1e-2
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_rbf_control_128_p1e-3
+python -m experiments.studies.flow_matching.headroom.level0_section4 --run --targets checkerboard4 gaussians25 --widths 16 64 --seeds 0 1 2 3 4 --arms learned_cost_rbf_control_128_p1e-2

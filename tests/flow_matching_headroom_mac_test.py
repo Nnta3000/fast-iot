@@ -13,7 +13,10 @@ import torch
 
 from experiments.studies.flow_matching.headroom.common import mac_error
 from experiments.studies.flow_matching.headroom.level0_section4 import (
+    DiagCost,
     LinearCost,
+    MahalanobisCost,
+    RbfCost,
     _mac_error_matrix,
     _mac_error_pairs,
 )
@@ -50,3 +53,19 @@ def test_level0_learned_plan_is_differentiable() -> None:
     loss.backward()
     assert cost.a.grad is not None
     assert float(cost.a.grad.abs().sum()) > 0.0
+
+
+def test_level0_learned_cost_families_start_at_w2_and_move() -> None:
+    """EN: diag/Mahalanobis/RBF start at W2 and receive a plan gradient. CN: diag/Mahalanobis/RBF 从 W2 开始且获得计划梯度。"""
+    torch.manual_seed(0)
+    x0 = torch.randn(5, 2)
+    x1 = torch.randn(5, 2)
+    base = ((x0[:, None, :] - x1[None, :, :]) ** 2).sum(-1)
+    for cost in (DiagCost(), MahalanobisCost(), RbfCost()):
+        assert torch.allclose(cost(x0, x1), base, atol=1e-6)
+        plan = sinkhorn_plan_torch(cost(x0, x1), reg=0.1, iters=10)
+        loss = (plan * torch.randn(5, 5)).sum() + 1e-2 * cost.penalty(x0, x1)
+        loss.backward()
+        gradients = [parameter.grad for parameter in cost.parameters() if parameter.grad is not None]
+        assert gradients
+        assert any(float(gradient.abs().sum()) > 0.0 for gradient in gradients)
