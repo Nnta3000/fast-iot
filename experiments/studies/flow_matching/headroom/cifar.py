@@ -45,7 +45,6 @@ from __future__ import annotations
 
 import argparse
 import contextlib
-import copy
 import math
 import os
 import subprocess
@@ -59,6 +58,11 @@ import torch
 from torch import nn
 
 from experiments.records import RunLog, RunRecord, write_records
+from flow_matching.compat import Average as _Average
+from flow_matching.compat import DiT
+from flow_matching.compat import mac_cost_images as _mac_cost
+from flow_matching.compat import teacher_bank_images as _teacher_bank
+from flow_matching.couplings.base import squared_euclidean
 from flow_matching.seeding import seed_int
 
 OUT = Path("experiments/out/flow_matching_headroom")
@@ -92,69 +96,6 @@ def _sync(device: str) -> None:
 # --------------------------------------------------------------------------------------------------------------------
 # model (unchanged)
 # --------------------------------------------------------------------------------------------------------------------
-
-
-def _time_embedding(t: torch.Tensor, dim: int) -> torch.Tensor:
-    """EN: sinusoidal time embedding. CN: 正弦时间嵌入。"""
-    half = dim // 2
-    frequencies = torch.exp(-math.log(10000.0) * torch.arange(half, device=t.device) / half)
-    arguments = t[:, None] * frequencies[None, :]
-    return torch.cat([torch.cos(arguments), torch.sin(arguments)], dim=1)
-
-
-class Block(nn.Module):
-    """EN: a DiT block with adaLN modulation. CN: 带 adaLN 调制的 DiT 块。"""
-
-    def __init__(self, dim: int, heads: int, mlp: int) -> None:
-        super().__init__()
-        self.norm1 = nn.LayerNorm(dim, elementwise_affine=False)
-        self.attn = nn.MultiheadAttention(dim, heads, batch_first=True)
-        self.norm2 = nn.LayerNorm(dim, elementwise_affine=False)
-        self.mlp = nn.Sequential(nn.Linear(dim, mlp), nn.GELU(), nn.Linear(mlp, dim))
-        self.modulation = nn.Linear(dim, 6 * dim)
-        nn.init.zeros_(self.modulation.weight)
-        nn.init.zeros_(self.modulation.bias)
-
-    def forward(self, tokens: torch.Tensor, condition: torch.Tensor) -> torch.Tensor:
-        """EN: one block. CN: 一个块。"""
-        shift1, scale1, gate1, shift2, scale2, gate2 = self.modulation(condition).chunk(6, dim=1)
-        hidden = self.norm1(tokens) * (1.0 + scale1[:, None]) + shift1[:, None]
-        hidden = self.attn(hidden, hidden, hidden, need_weights=False)[0]
-        tokens = tokens + gate1[:, None] * hidden
-        hidden = self.norm2(tokens) * (1.0 + scale2[:, None]) + shift2[:, None]
-        return tokens + gate2[:, None] * self.mlp(hidden)
-
-
-class DiT(nn.Module):
-    """EN: a small unconditional DiT for 32×32 images. CN: 面向 32×32 图像的小型无条件 DiT。"""
-
-    def __init__(self, *, dim: int = 256, depth: int = 6, heads: int = 4, patch: int = 4,
-                 channels: int = 3) -> None:
-        super().__init__()
-        self.dim = int(dim)
-        self.depth = int(depth)
-        self.patch = int(patch)
-        self.channels = int(channels)
-        self.embed = nn.Conv2d(channels, dim, patch, patch)
-        self.position = nn.Parameter(torch.zeros(1, (32 // patch) ** 2, dim))
-        self.time = nn.Sequential(nn.Linear(dim, dim), nn.SiLU(), nn.Linear(dim, dim))
-        self.blocks = nn.ModuleList([Block(dim, heads, 4 * dim) for _ in range(depth)])
-        self.norm = nn.LayerNorm(dim, elementwise_affine=False)
-        self.modulation = nn.Linear(dim, 2 * dim)
-        self.head = nn.Linear(dim, patch * patch * channels)
-
-    def forward(self, x: torch.Tensor, t: torch.Tensor) -> torch.Tensor:
-        """EN: velocity at `(x, t)`; `t` shape `(batch, 1, 1, 1)`. CN: `(x,t)` 处的速度；`t` 形状 `(batch,1,1,1)`。"""
-        tokens = self.embed(x).flatten(2).transpose(1, 2) + self.position
-        condition = self.time(_time_embedding(t.reshape(-1), self.dim))
-        for block in self.blocks:
-            tokens = block(tokens, condition)
-        shift, scale = self.modulation(condition).chunk(2, dim=1)
-        tokens = self.norm(tokens) * (1.0 + scale[:, None]) + shift[:, None]
-        patches = self.head(tokens)
-        side = 32 // self.patch
-        return patches.reshape(-1, side, side, self.patch, self.patch, self.channels).permute(
-            0, 5, 1, 3, 2, 4).reshape(-1, self.channels, 32, 32)
 
 
 # --------------------------------------------------------------------------------------------------------------------
@@ -236,26 +177,6 @@ class _Rng:
         return torch.rand(count, 1, 1, 1, generator=self.time, device=self.device)
 
 
-class _Average:
-    """EN: EMA of a model's parameters with bias correction, `foreach` update.
-    CN: 带偏差校正的参数 EMA，使用 `foreach` 更新。"""
-
-    def __init__(self, model: nn.Module, decay: float) -> None:
-        self.model = copy.deepcopy(model).eval().requires_grad_(False)
-        self.decay = float(decay)
-        self.updates = 0
-        self._source = list(model.parameters())
-        self._target = list(self.model.parameters())
-
-    @torch.no_grad()
-    def update(self) -> None:
-        """EN: `ema <- d*ema + (1-d)*model`, `d = min(decay, (1+n)/(10+n))`. CN: 同上，`d = min(decay,(1+n)/(10+n))`。"""
-        self.updates += 1
-        decay = min(self.decay, (1.0 + self.updates) / (10.0 + self.updates))
-        torch._foreach_mul_(self._target, decay)
-        torch._foreach_add_(self._target, self._source, alpha=1.0 - decay)
-
-
 class _Timer:
     """EN: synchronised per-stage timers, active only under `--profile-steps`. CN: 同步的分阶段计时，仅 `--profile-steps` 时启用。"""
 
@@ -286,22 +207,8 @@ class _Timer:
 
 @torch.no_grad()
 def _gram(a: torch.Tensor, b: torch.Tensor) -> torch.Tensor:
-    """EN: squared distances between flattened rows, float64, via the Gram identity (O(B^2 D) as one matmul).
-    CN: 展平行之间的平方距离，float64，用 Gram 恒等式（一次矩阵乘）。"""
-    a = a.flatten(1).double()
-    b = b.flatten(1).double()
-    return ((a * a).sum(1)[:, None] + (b * b).sum(1)[None, :] - 2.0 * a @ b.T).clamp_min_(0.0)
-
-
-@torch.no_grad()
-def _mac_cost(model: DiT, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: model-aligned cost averaged over `t in {0,1}`: `||(v0_i+x0_i) - x1_j||^2` and `||x0_i + (v1_j-x1_j)||^2`.
-    CN: 在 `t∈{0,1}` 上平均的模型对齐代价。"""
-    zero = torch.zeros(x0.shape[0], 1, 1, 1, device=x0.device)
-    one = torch.ones(x0.shape[0], 1, 1, 1, device=x0.device)
-    left = model(x0, zero) + x0
-    right = model(x1, one) - x1
-    return 0.5 * (_gram(left, x1) + _gram(x0, -right))
+    """EN: squared distances between flattened rows via the library kernel. CN: 用库内核计算展平行间的平方距离。"""
+    return squared_euclidean(a.flatten(1), b.flatten(1))
 
 
 @torch.no_grad()
@@ -507,26 +414,6 @@ def _loop(arm: str, model: nn.Module, optimiser: torch.optim.Optimizer, ema_eval
                           f"distinct {stats['pool_distinct'][-1]:.3f}")
             log.line(f"[{label}] step {step + 1}/{steps} {time.perf_counter() - started_loop:.0f}s{extra}")
     return coupling_seconds, stats
-
-
-@torch.no_grad()
-def _teacher_bank(teacher: nn.Module, *, size: int, steps: int, device: str, key: str, chunk: int = 5000
-                  ) -> tuple[torch.Tensor, torch.Tensor]:
-    """EN: noise bank and the teacher's Euler endpoints, built in chunks, stored in float16 on the device.
-    CN: 噪声 bank 与 teacher 的 Euler 终点，分块构建，以 float16 存于设备。"""
-    noise = torch.empty(size, 3, 32, 32, dtype=torch.float16, device=device)
-    ends = torch.empty_like(noise)
-    generator = torch.Generator(device=device).manual_seed(seed_int("cifar-bank", key))
-    for start in range(0, size, chunk):
-        count = min(chunk, size - start)
-        z = torch.randn(count, 3, 32, 32, generator=generator, device=device)
-        x = z.clone()
-        for step in range(int(steps)):
-            t = torch.full((count, 1, 1, 1), step / float(steps), device=device)
-            x = x + teacher(x, t) / float(steps)
-        noise[start:start + count] = z.half()
-        ends[start:start + count] = x.half()
-    return noise, ends
 
 
 @torch.no_grad()

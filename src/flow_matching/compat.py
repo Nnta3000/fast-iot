@@ -195,3 +195,97 @@ def train_cfm(
     path.parent.mkdir(parents=True, exist_ok=True)
     torch.save({"state": model.state_dict(), "dim": dim}, path)
     return model, float(time.perf_counter() - started)
+
+
+class DiT(nn.Module):
+    """Old 4-D CIFAR DiT interface over `flow_matching.models.DiT`.
+
+    EN: The old study used NCHW images and time `(b, 1, 1, 1)`; the library model uses flat
+    `(b, 3072)` and time `(b,)`. This adapter converts at the boundary and is the only place the
+    study's 4-D interface survives.
+    CN: 旧研究使用 NCHW 图像与 `(b,1,1,1)` 时间，库模型使用展平 `(b,3072)` 与 `(b,)`。适配器在边界转换，
+    是研究 4-D 接口唯一保留处。
+    """
+
+    def __init__(self, *, dim: int = 256, depth: int = 6, heads: int = 4, patch: int = 4,
+                 channels: int = 3) -> None:
+        super().__init__()
+        from .models import DiT as _LibraryDiT
+
+        if channels != 3:
+            raise ValueError(f"DiT supports 3 channels, got {channels}")
+        self.inner = _LibraryDiT(
+            ModelConfig(kind="dit", base_channels=int(dim), blocks=int(depth), patch=int(patch), image_size=32)
+        )
+
+    def forward(
+        self,
+        x: Float[torch.Tensor, "b c h w"],
+        t: Float[torch.Tensor, "b 1 1 1"] | Float[torch.Tensor, "b"],
+    ) -> Float[torch.Tensor, "b c h w"]:
+        flat = x.flatten(1)
+        velocity = self.inner(flat, t.reshape(-1))
+        return velocity.reshape(x.shape)
+
+
+class Average(nn.Module):
+    """Old `_Average` EMA interface over `flow_matching.trainers.EMA`.
+
+    EN: The old code calls `update()` without a model argument and reads `.model`; the library EMA
+    binds the source at construction.
+    CN: 旧代码调用无参数的 `update()` 并读取 `.model`；库 EMA 在构造时绑定源模型。
+    """
+
+    def __init__(self, model: nn.Module, decay: float = 0.999) -> None:
+        from .trainers.base import EMA as _LibraryEMA
+
+        self._ema = _LibraryEMA(model, decay)
+        self.decay = float(decay)
+        self.model = self._ema.model
+
+    def update(self) -> None:
+        """EN: one library EMA update. CN: 一次库 EMA 更新。"""
+        self._ema.update()
+
+
+@torch.no_grad()
+def mac_cost_images(
+    model: nn.Module,
+    x0: Float[torch.Tensor, "b c h w"],
+    x1: Float[torch.Tensor, "b c h w"],
+) -> Float[torch.Tensor, "b b"]:
+    """Old `_mac_cost` for NCHW images via the library MAC cost."""
+    from .couplings import mac_cost_fast
+
+    return mac_cost_fast(model, x0.flatten(1), x1.flatten(1))
+
+
+@torch.no_grad()
+def teacher_bank_images(
+    model: nn.Module,
+    *,
+    size: int,
+    steps: int,
+    device: str,
+    key: str,
+) -> tuple[torch.Tensor, torch.Tensor]:
+    """Old `_teacher_bank`: noise and Euler endpoints, stored in float16."""
+    import time
+    from .seeding import seed_int as _seed_int
+
+    noise = torch.empty(size, 3, 32, 32, dtype=torch.float16, device=device)
+    ends = torch.empty_like(noise)
+    generator = torch.Generator(device=device).manual_seed(_seed_int("cifar-bank", key))
+    chunk = 5000
+    started = time.perf_counter()
+    for start in range(0, size, chunk):
+        count = min(chunk, size - start)
+        z = torch.randn(count, 3, 32, 32, generator=generator, device=device)
+        x = z.clone()
+        for step in range(int(steps)):
+            t = torch.full((count, 1, 1, 1), step / float(steps), device=device)
+            x = x + model(x, t) / float(steps)
+        noise[start:start + count] = z.half()
+        ends[start:start + count] = x.half()
+    _ = time.perf_counter() - started  # timing stays the caller's responsibility
+    return noise, ends
