@@ -1,0 +1,61 @@
+# EN: default flow-matching experiment; override any field on the command line.
+# CN: 默认 flow-matching 实验；任意字段都可在命令行覆盖。
+name: toy_mac
+steps: 10
+seeds: [0]
+out_root: experiments/out/flow_matching
+device: auto
+resume: false
+dry_run: false
+
+hydra:
+  job:
+    chdir: false
+
+arms:
+  - name: independent
+    dataset:
+      kind: two_moons
+      dim: 2
+      n_train: 8192
+      n_eval: 4096
+    model:
+      kind: mlp
+      hidden: 128
+      depth: 2
+    coupling:
+      kind: independent
+    trainer:
+      kind: cfm
+      lr: 0.001
+      batch_size: 256
+      log_every: 1
+      nfe: [1, 5]
+    metrics:
+      - kind: sliced_w2
+        projections: 64
+
+  - name: mac_l0.1
+    dataset:
+      kind: two_moons
+      dim: 2
+      n_train: 8192
+      n_eval: 4096
+    model:
+      kind: mlp
+      hidden: 128
+      depth: 2
+    coupling:
+      kind: mac
+      reg: 0.5
+      plan: sinkhorn
+      lam: 0.1
+    trainer:
+      kind: cfm
+      lr: 0.001
+      batch_size: 256
+      log_every: 1
+      nfe: [1, 5]
+    metrics:
+      - kind: sliced_w2
+        projections: 64

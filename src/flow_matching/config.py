@@ -1,0 +1,190 @@
+"""Typed configuration for flow-matching experiments.
+
+CN: 所有组件配置都在这里；各子包只实现行为，不重复定义配置。臂（arm）是数据，不是类。
+EN: All component configs live here; subpackages implement behaviour and do not duplicate configs.
+An arm is data, not a class.
+
+The canonical dataclasses are also the Hydra schema. `hydra.py` only registers and composes
+them; there is no second set of Hydra-only classes. `__post_init__` normalises the list values
+that OmegaConf produces back to immutable tuples.
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+from pathlib import Path
+from .contracts import DatasetSpec, SAMPLERS, SamplerName
+
+MODEL_KINDS = frozenset({"mlp", "dit"})
+COUPLING_KINDS = frozenset(
+    {
+        "independent",
+        "fixed_random",
+        "ot_pool",
+        "global_ot",
+        "mac",
+        "mac_topk",
+        "teacher_routed",
+        "reflow",
+        "learned_cost",
+    }
+)
+TRAINER_KINDS = frozenset({"cfm", "weighted_cfm", "learned_cost"})
+METRIC_KINDS = frozenset({"sliced_w2", "energy", "exact_w2", "straightness", "fid"})
+PLAN_SOLVERS = frozenset({"emd", "sinkhorn"})
+ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
+
+ModelKind = str
+CouplingKind = str
+TrainerKind = str
+MetricKind = str
+PlanSolver = str
+
+
+@dataclass(frozen=True)
+class ModelConfig:
+    kind: ModelKind = "mlp"
+    hidden: int = 128
+    depth: int = 2
+    activation: str = "silu"
+    time_features: int = 4
+    # DiT only
+    patch: int = 4
+    image_size: int = 32
+    base_channels: int = 256
+    blocks: int = 6
+
+    def __post_init__(self) -> None:
+        if self.kind not in MODEL_KINDS:
+            raise ValueError(f"unknown model kind {self.kind!r}; known: {sorted(MODEL_KINDS)}")
+        if self.activation not in ACTIVATIONS:
+            raise ValueError(f"unknown activation {self.activation!r}; known: {sorted(ACTIVATIONS)}")
+        if self.hidden < 1 or self.depth < 1:
+            raise ValueError("hidden and depth must be positive")
+        if self.patch < 1 or self.image_size < 1:
+            raise ValueError("patch and image_size must be positive")
+
+
+@dataclass(frozen=True)
+class CouplingConfig:
+    kind: CouplingKind = "independent"
+    reg: float = 0.5
+    plan: PlanSolver = "sinkhorn"
+    pool: int = 256
+    warmup: int = 0
+    lam: float = 0.0
+    top_fraction: float = 0.3
+    teacher_steps: int = 20
+    teacher_bank_factor: int = 10
+
+    def __post_init__(self) -> None:
+        if self.kind not in COUPLING_KINDS:
+            raise ValueError(f"unknown coupling kind {self.kind!r}; known: {sorted(COUPLING_KINDS)}")
+        if self.plan not in PLAN_SOLVERS:
+            raise ValueError(f"unknown plan solver {self.plan!r}; known: {sorted(PLAN_SOLVERS)}")
+        if self.pool < 2:
+            raise ValueError("pool must be >= 2")
+        if self.reg <= 0:
+            raise ValueError("reg must be > 0")
+        if self.warmup < 0 or self.teacher_steps < 1 or self.teacher_bank_factor < 1:
+            raise ValueError("warmup, teacher_steps and teacher_bank_factor are invalid")
+        if not 0 < self.top_fraction <= 1:
+            raise ValueError("top_fraction must be in (0, 1]")
+
+
+@dataclass(frozen=True)
+class TrainerConfig:
+    kind: TrainerKind = "cfm"
+    lr: float = 1.0e-3
+    batch_size: int = 256
+    ema_decay: float = 0.999
+    ema_eval_decay: float = 0.9999
+    sampler: SamplerName = "euler"
+    nfe: tuple[int, ...] = (1, 10, 50)
+    weight_lambda: float = 0.0
+    cost_lr: float = 1.0e-3
+    log_every: int = 10
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "nfe", tuple(int(value) for value in self.nfe))
+        if self.kind not in TRAINER_KINDS:
+            raise ValueError(f"unknown trainer kind {self.kind!r}; known: {sorted(TRAINER_KINDS)}")
+        if self.sampler not in SAMPLERS:
+            raise ValueError(f"unknown sampler {self.sampler!r}; known: {sorted(SAMPLERS)}")
+        if self.lr <= 0 or self.cost_lr <= 0:
+            raise ValueError("learning rates must be > 0")
+        if self.batch_size < 1:
+            raise ValueError("batch_size must be >= 1")
+        if not 0 < self.ema_decay <= 1 or not 0 < self.ema_eval_decay <= 1:
+            raise ValueError("EMA decays must be in (0, 1]")
+        if not self.nfe:
+            raise ValueError("nfe must not be empty")
+        if any(value < 1 for value in self.nfe):
+            raise ValueError("nfe values must be >= 1")
+        if self.log_every < 1:
+            raise ValueError("log_every must be >= 1")
+
+
+@dataclass(frozen=True)
+class MetricConfig:
+    kind: MetricKind = "sliced_w2"
+    projections: int = 512
+    seed: int = 0
+    reference_size: int = 4096
+    exact_size: int = 1024
+
+    def __post_init__(self) -> None:
+        if self.kind not in METRIC_KINDS:
+            raise ValueError(f"unknown metric kind {self.kind!r}; known: {sorted(METRIC_KINDS)}")
+        if self.projections < 1 or self.reference_size < 1 or self.exact_size < 1:
+            raise ValueError("metric sizes must be positive")
+
+
+@dataclass(frozen=True)
+class Arm:
+    """One scientific cell: a named composition of components and overrides."""
+
+    name: str
+    dataset: DatasetSpec
+    model: ModelConfig = field(default_factory=ModelConfig)
+    coupling: CouplingConfig = field(default_factory=CouplingConfig)
+    trainer: TrainerConfig = field(default_factory=TrainerConfig)
+    metrics: tuple[MetricConfig, ...] = (MetricConfig(),)
+    overrides: dict[str, str] = field(default_factory=dict)
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "metrics", tuple(self.metrics))
+        if not self.name or "/" in self.name or " " in self.name:
+            raise ValueError(f"arm name must be a simple slug, got {self.name!r}")
+        if not self.metrics:
+            raise ValueError("an arm needs at least one metric")
+
+
+@dataclass(frozen=True)
+class ExperimentSpec:
+    """The whole experiment: arms × seeds, with the budget and output root."""
+
+    name: str
+    arms: tuple[Arm, ...]
+    seeds: tuple[int, ...] = (0,)
+    steps: int = 10_000
+    out_root: Path = Path("experiments/out/flow_matching")
+    device: str = "auto"
+    resume: bool = False
+    dry_run: bool = False
+
+    def __post_init__(self) -> None:
+        object.__setattr__(self, "arms", tuple(self.arms))
+        object.__setattr__(self, "seeds", tuple(int(seed) for seed in self.seeds))
+        object.__setattr__(self, "out_root", Path(self.out_root))
+        if not self.name or "/" in self.name:
+            raise ValueError("experiment name must be a simple slug")
+        if not self.arms:
+            raise ValueError("an experiment needs at least one arm")
+        if not self.seeds:
+            raise ValueError("an experiment needs at least one seed")
+        if self.steps < 1:
+            raise ValueError("steps must be >= 1")
+        names = [arm.name for arm in self.arms]
+        if len(set(names)) != len(names):
+            raise ValueError(f"arm names must be unique, got {names}")

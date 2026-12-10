@@ -21,6 +21,7 @@ dependencies = [
 
 [project.optional-dependencies]
 experiments = ["pyyaml>=6", "pandas>=2", "matplotlib>=3.8"]
+flow-matching = ["hydra-core>=1.3,<2", "tensorboard>=2.16,<3"]
 dataset-build = ["safetensors", "tqdm"]
 ott = ["jax==0.4.25", "ott-jax==0.4.6"]
 psd = ["cvxpy>=1.5"]
@@ -33,4 +34,7 @@ package-dir = {"" = "src"}
 
 [tool.setuptools.packages.find]
 where = ["src"]
-include = ["hello_ot*", "iot*"]
+include = ["hello_ot*", "iot*", "flow_matching*"]
+
+[tool.setuptools.package-data]
+flow_matching = ["conf/*.yaml", "SPEC.md"]
