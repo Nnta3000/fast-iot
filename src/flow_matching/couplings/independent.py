@@ -83,7 +83,7 @@ class FixedRandomCoupling:
         self._x1_pool = x1_pool.detach()
         # EN: a full permutation is `sample_rows(n, n, rng)`; no separate index logic.
         # CN: 完整置换就是 `sample_rows(n, n, rng)`；不另写取下标逻辑。
-        self._permutation = sample_rows(int(x0_pool.shape[0]), int(x0_pool.shape[0]), rng)
+        self._permutation = sample_rows(x0_pool.shape[0], x0_pool.shape[0], rng)
 
     def pairs(self, context: CouplingContext, *, batch_size: int) -> PairBatch:
         """EN: sample rows and pair each with its fixed-permutation partner. CN: 抽样行并按固定置换配对。"""
@@ -101,7 +101,7 @@ class FixedRandomCoupling:
                 f"from {(tuple(self._x0_pool.shape), tuple(self._x1_pool.shape))} to "
                 f"{(tuple(context.x0_pool.shape), tuple(context.x1_pool.shape))}"
             )
-        size = int(self._x0_pool.shape[0])
+        size = self._x0_pool.shape[0]
         require_batch_size(batch_size, available=size, what="fixed pool")
         rows = sample_rows(size, batch_size, context.rng)
         columns = self._permutation[rows]

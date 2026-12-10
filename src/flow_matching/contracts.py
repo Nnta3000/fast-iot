@@ -179,9 +179,7 @@ class TrainHook(Protocol):
 
 @runtime_checkable
 class Trainer(Protocol):
-    """Owns the model, the optimiser, the EMA and the sampling loop."""
-
-    model: VelocityModel
+    """Owns a model, optimiser and sampling loop; the model is an implementation detail."""
 
     def fit(
         self,

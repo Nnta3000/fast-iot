@@ -53,7 +53,7 @@ class TeacherBank:
 
     def __len__(self) -> int:
         """EN: number of bank points. CN: bank 点数。"""
-        return int(self.x0.shape[0])
+        return self.x0.shape[0]
 
     def to(self, device: torch.device | str) -> "TeacherBank":
         """EN: a copy of the bank on `device` (dtype is preserved). CN: 位于 `device` 的 bank 副本（保持 dtype）。"""

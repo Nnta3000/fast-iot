@@ -297,7 +297,7 @@ class GlobalOTCoupling:
                 f"from {(tuple(self._x0_pool.shape), tuple(self._x1_pool.shape))} to "
                 f"{(tuple(context.x0_pool.shape), tuple(context.x1_pool.shape))}"
             )
-        require_batch_size(batch_size, available=int(self._x0_pool.shape[0]), what="fixed noise pool")
+        require_batch_size(batch_size, available=self._x0_pool.shape[0], what="fixed noise pool")
         rows, columns = sample_pairs(plan, context.rng, batch_size)
         return gather_pairs(
             x0_pool=self._x0_pool,

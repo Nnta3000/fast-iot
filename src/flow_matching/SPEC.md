@@ -145,12 +145,15 @@ Rules:
 ### 4.4 `trainers/`
 
 - `CFMTrainer`: model, Adam, CFM loss `||v(x_t,t) - (x1 - x0)||²`, two EMAs (a faster coupling
-  EMA and a slower evaluation EMA), Euler/RK4 sampling, checkpoint/resume.
+  EMA and a slower evaluation EMA), Euler/RK4 sampling, checkpoint/resume. Its config is
+  `CFMTrainerConfig` (child of `TrainerConfig`).
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.
 - `LearnedCostTrainer`: two optimisers (velocity + cost), differentiable plan from
   `couplings.learned.sinkhorn_plan_torch`; the cost network is injected at construction
   (`build_trainer(..., cost_model=...)`), because it is training state, not a coupling context
-  field.
+  field. All knobs live in `LearnedCostTrainerConfig`; the constructor takes only the model,
+  the cost model, that config and `device`. `require_trainable` in `trainers/base.py` is the
+  single parameter check for both models.
 - A trainer logs `TrainStats` through `hooks`; it does not write files.
 - Tests: one step lowers a trivial loss, checkpoint round-trip, sampler shapes, weights applied,
   learned-cost requires grad.

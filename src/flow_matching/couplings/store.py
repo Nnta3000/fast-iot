@@ -55,7 +55,7 @@ TRAIN_POINTS: int = 8192
 def solve_plan(source: Float[np.ndarray, "b d"], target: Float[np.ndarray, "b d"]
                ) -> sparse.csr_matrix:
     """EN: exact OT with uniform marginals and squared Euclidean cost, returned sparse. CN: 均匀边际、平方欧氏代价的精确 OT，返回稀疏计划。"""
-    n = int(source.shape[0])
+    n = source.shape[0]
     mass = np.full(n, 1.0 / n, dtype=np.float64)
     # EN: `|x-y|^2` via the Gram matrix; the 3-D broadcast is O(n^2 d) and OOMs at n=8192, d=32.
     # CN: 用 Gram 矩阵算 `|x-y|^2`；三维广播是 O(n^2 d)，在 n=8192、d=32 会 OOM。
@@ -130,7 +130,7 @@ def build_pairs(*, dataset: str, arm: str, pool: int, seed: int, steps: int, bat
     # CN: `fixed_random` 必须与 `global_ot` 共享**同一**固定噪声集；只有配对不同。
     rng = np.random.default_rng(seed_from(str(dataset), "pairs", "global_ot" if arm == "fixed_random" else str(arm),
                                           int(pool), int(seed)))
-    dimension = int(data.shape[1])
+    dimension = data.shape[1]
     if arm == "global_ot":
         fixed_noise = rng.normal(size=(TRAIN_POINTS, dimension))
         plan = solve_plan(fixed_noise, data)
@@ -236,7 +236,7 @@ def precheck(*, dataset: str, data: Float[np.ndarray, "m d"], pools: Iterable[in
         `cost_gap` 是局部配对相对全局配对的相对超出。直接在目标上测量，不用高斯代理。
     """
     rng = np.random.default_rng(seed_from(str(dataset), "precheck", int(seed)))
-    fixed_noise = rng.normal(size=(TRAIN_POINTS, int(data.shape[1])))
+    fixed_noise = rng.normal(size=(TRAIN_POINTS, data.shape[1]))
     global_plan = solve_plan(fixed_noise, data)
     rows: list[PrecheckRow] = []
     for pool in pools:

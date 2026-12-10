@@ -94,6 +94,8 @@ class CouplingConfig:
 
 @dataclass(frozen=True)
 class TrainerConfig:
+    """Base trainer config. Instantiate a child for an actual trainer."""
+
     kind: TrainerKind = "cfm"
     lr: float = 1.0e-3
     batch_size: int = 256
@@ -101,28 +103,67 @@ class TrainerConfig:
     ema_eval_decay: float = 0.9999
     sampler: SamplerName = "euler"
     nfe: tuple[int, ...] = (1, 10, 50)
-    weight_lambda: float = 0.0
-    cost_lr: float = 1.0e-3
     log_every: int = 10
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "nfe", tuple(int(value) for value in self.nfe))
+        if not isinstance(self.nfe, tuple):
+            raise TypeError("nfe must be a tuple; the config loader normalises YAML lists")
         if self.kind not in TRAINER_KINDS:
             raise ValueError(f"unknown trainer kind {self.kind!r}; known: {sorted(TRAINER_KINDS)}")
         if self.sampler not in SAMPLERS:
             raise ValueError(f"unknown sampler {self.sampler!r}; known: {sorted(SAMPLERS)}")
-        if self.lr <= 0 or self.cost_lr <= 0:
-            raise ValueError("learning rates must be > 0")
+        if self.lr <= 0:
+            raise ValueError("lr must be > 0")
         if self.batch_size < 1:
             raise ValueError("batch_size must be >= 1")
         if not 0 < self.ema_decay <= 1 or not 0 < self.ema_eval_decay <= 1:
             raise ValueError("EMA decays must be in (0, 1]")
-        if not self.nfe:
-            raise ValueError("nfe must not be empty")
-        if any(value < 1 for value in self.nfe):
-            raise ValueError("nfe values must be >= 1")
+        if not self.nfe or any(value < 1 for value in self.nfe):
+            raise ValueError("nfe must be a non-empty tuple of positive values")
         if self.log_every < 1:
             raise ValueError("log_every must be >= 1")
+
+
+@dataclass(frozen=True)
+class CFMTrainerConfig(TrainerConfig):
+    """Plain CFM trainer configuration."""
+
+    kind: TrainerKind = "cfm"
+
+
+@dataclass(frozen=True)
+class WeightedCFMTrainerConfig(CFMTrainerConfig):
+    """CFM with per-pair weights (MAC top-k)."""
+
+    kind: TrainerKind = "weighted_cfm"
+    weight_lambda: float = 0.0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not 0.0 <= self.weight_lambda <= 1.0:
+            raise ValueError(f"weight_lambda must be in [0, 1], got {self.weight_lambda}")
+
+
+@dataclass(frozen=True)
+class LearnedCostTrainerConfig(CFMTrainerConfig):
+    """CFM plus a learned cost network and a differentiable plan."""
+
+    kind: TrainerKind = "learned_cost"
+    cost_lr: float = 1.0e-3
+    sinkhorn_reg: float = 0.1
+    sinkhorn_iters: int = 40
+    cost_weight: float = 1.0
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.cost_lr <= 0:
+            raise ValueError("cost_lr must be > 0")
+        if self.sinkhorn_reg <= 0:
+            raise ValueError(f"sinkhorn_reg must be > 0, got {self.sinkhorn_reg}")
+        if self.sinkhorn_iters < 1:
+            raise ValueError(f"sinkhorn_iters must be >= 1, got {self.sinkhorn_iters}")
+        if self.cost_weight <= 0:
+            raise ValueError(f"cost_weight must be > 0, got {self.cost_weight}")
 
 
 @dataclass(frozen=True)
@@ -148,12 +189,13 @@ class Arm:
     dataset: DatasetSpec
     model: ModelConfig = field(default_factory=ModelConfig)
     coupling: CouplingConfig = field(default_factory=CouplingConfig)
-    trainer: TrainerConfig = field(default_factory=TrainerConfig)
+    trainer: TrainerConfig = field(default_factory=CFMTrainerConfig)
     metrics: tuple[MetricConfig, ...] = (MetricConfig(),)
     overrides: dict[str, str] = field(default_factory=dict)
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "metrics", tuple(self.metrics))
+        if not isinstance(self.metrics, tuple):
+            raise TypeError("metrics must be a tuple; the config loader normalises YAML lists")
         if not self.name or "/" in self.name or " " in self.name:
             raise ValueError(f"arm name must be a simple slug, got {self.name!r}")
         if not self.metrics:
@@ -174,9 +216,14 @@ class ExperimentSpec:
     dry_run: bool = False
 
     def __post_init__(self) -> None:
-        object.__setattr__(self, "arms", tuple(self.arms))
-        object.__setattr__(self, "seeds", tuple(int(seed) for seed in self.seeds))
-        object.__setattr__(self, "out_root", Path(self.out_root))
+        if not isinstance(self.arms, tuple):
+            raise TypeError("arms must be a tuple; the config loader normalises YAML lists")
+        if not isinstance(self.seeds, tuple) or not all(isinstance(seed, int) for seed in self.seeds):
+            raise TypeError("seeds must be a tuple of ints; the config loader normalises YAML lists")
+        if not isinstance(self.out_root, Path):
+            raise TypeError("out_root must be a Path; the config loader normalises YAML strings")
+        if not isinstance(self.steps, int):
+            raise TypeError("steps must be an int; the config loader normalises YAML values")
         if not self.name or "/" in self.name:
             raise ValueError("experiment name must be a simple slug")
         if not self.arms:

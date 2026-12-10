@@ -21,9 +21,15 @@ import torch
 from jaxtyping import Float
 from torch import nn
 
-from flow_matching.config import DatasetSpec, TrainerConfig
+from flow_matching.config import (
+    CFMTrainerConfig,
+    DatasetSpec,
+    LearnedCostTrainerConfig,
+    TrainerConfig,
+    WeightedCFMTrainerConfig,
+)
 from flow_matching.couplings.learned import sinkhorn_plan_torch
-from flow_matching.contracts import CouplingContext, PairBatch, Trainer, TrainHook, TrainStats
+from flow_matching.contracts import CouplingContext, PairBatch, TrainHook, TrainStats
 from flow_matching.trainers import (
     CFMTrainer,
     EMA,
@@ -137,11 +143,14 @@ def _one_step_loss(
     trainer_class: type[CFMTrainer] = CFMTrainer,
     weight_lambda: float = 0.0,
 ) -> float:
-    trainer = trainer_class(
-        _model(seed),
-        TrainerConfig(lr=1.0e-2, batch_size=8, log_every=1, weight_lambda=weight_lambda),
-        device="cpu",
+    config = (
+        WeightedCFMTrainerConfig(
+            lr=1.0e-2, batch_size=8, log_every=1, weight_lambda=weight_lambda
+        )
+        if trainer_class is WeightedCFMTrainer
+        else CFMTrainerConfig(lr=1.0e-2, batch_size=8, log_every=1)
     )
+    trainer = trainer_class(_model(seed), config, device="cpu")
     stats: list[TrainStats] = []
     trainer.fit(
         RingDataset(n_train=64),
@@ -161,7 +170,7 @@ def _one_step_loss(
 def test_cfm_fit_lowers_loss_and_logs_through_hooks() -> None:
     trainer = CFMTrainer(
         _model(0),
-        TrainerConfig(lr=1.0e-2, batch_size=16, log_every=10),
+        CFMTrainerConfig(lr=1.0e-2, batch_size=16, log_every=10),
         device="cpu",
     )
     stats: list[TrainStats] = []
@@ -190,7 +199,7 @@ def test_cfm_fit_lowers_loss_and_logs_through_hooks() -> None:
 
 
 def test_fit_logs_the_final_partial_interval() -> None:
-    trainer = CFMTrainer(_model(12), TrainerConfig(lr=1.0e-2, batch_size=8, log_every=10), device="cpu")
+    trainer = CFMTrainer(_model(12), CFMTrainerConfig(lr=1.0e-2, batch_size=8, log_every=10), device="cpu")
     stats: list[TrainStats] = []
     result = trainer.fit(
         RingDataset(n_train=32),
@@ -207,7 +216,7 @@ def test_fit_logs_the_final_partial_interval() -> None:
 
 
 def test_sample_shapes_determinism_and_sampler_validation() -> None:
-    trainer = CFMTrainer(_model(1), TrainerConfig(lr=5.0e-3), device="cpu")
+    trainer = CFMTrainer(_model(1), CFMTrainerConfig(lr=5.0e-3), device="cpu")
     trainer.fit(
         RingDataset(n_train=64),
         DummyCoupling(),
@@ -227,13 +236,13 @@ def test_sample_shapes_determinism_and_sampler_validation() -> None:
 
 
 def test_sample_before_fit_raises() -> None:
-    trainer = CFMTrainer(TinyVelocity(), TrainerConfig(), device="cpu")
+    trainer = CFMTrainer(TinyVelocity(), CFMTrainerConfig(), device="cpu")
     with pytest.raises(RuntimeError, match="fit"):
         trainer.sample(2)
 
 
 def test_sample_flow_matches_trainer_sample() -> None:
-    trainer = CFMTrainer(_model(2), TrainerConfig(), device="cpu")
+    trainer = CFMTrainer(_model(2), CFMTrainerConfig(), device="cpu")
     trainer.fit(
         RingDataset(n_train=32),
         DummyCoupling(),
@@ -251,7 +260,7 @@ def test_sample_flow_matches_trainer_sample() -> None:
 
 
 def test_checkpoint_round_trip_restores_model_ema_and_step(tmp_path: Path) -> None:
-    config = TrainerConfig(lr=5.0e-3, batch_size=8, log_every=1, ema_decay=0.9)
+    config = CFMTrainerConfig(lr=5.0e-3, batch_size=8, log_every=1, ema_decay=0.9)
     trainer = CFMTrainer(_model(3), config, device="cpu")
     trainer.fit(
         RingDataset(n_train=64),
@@ -284,7 +293,7 @@ def test_checkpoint_round_trip_restores_model_ema_and_step(tmp_path: Path) -> No
 
 
 def test_load_missing_checkpoint_raises(tmp_path: Path) -> None:
-    trainer = CFMTrainer(TinyVelocity(), TrainerConfig(), device="cpu")
+    trainer = CFMTrainer(TinyVelocity(), CFMTrainerConfig(), device="cpu")
     with pytest.raises(FileNotFoundError, match="checkpoint"):
         trainer.load(tmp_path)
 
@@ -351,7 +360,7 @@ def test_weights_change_the_loss_and_lambda_mixes() -> None:
 
 
 def test_weighted_trainer_requires_weights() -> None:
-    trainer = WeightedCFMTrainer(_model(5), TrainerConfig(batch_size=8), device="cpu")
+    trainer = WeightedCFMTrainer(_model(5), WeightedCFMTrainerConfig(batch_size=8), device="cpu")
     with pytest.raises(ValueError, match="requires PairBatch.weights"):
         trainer.fit(
             RingDataset(n_train=32),
@@ -365,7 +374,7 @@ def test_weighted_trainer_requires_weights() -> None:
 
 def test_weighted_trainer_rejects_invalid_weights() -> None:
     for bad in ([0.0] * 8, [1.0] * 7 + [-1.0], [1.0] * 7 + [float("nan")]):
-        trainer = WeightedCFMTrainer(_model(6), TrainerConfig(batch_size=8), device="cpu")
+        trainer = WeightedCFMTrainer(_model(6), WeightedCFMTrainerConfig(batch_size=8), device="cpu")
         with pytest.raises(ValueError):
             trainer.fit(
                 RingDataset(n_train=32),
@@ -381,7 +390,7 @@ def test_weight_lambda_validation() -> None:
     with pytest.raises(ValueError, match="weight_lambda"):
         WeightedCFMTrainer(
             TinyVelocity(),
-            TrainerConfig(weight_lambda=1.5),
+            WeightedCFMTrainerConfig(weight_lambda=1.5),
             device="cpu",
         )
 
@@ -412,10 +421,11 @@ def test_learned_cost_trains_both_networks() -> None:
     trainer = LearnedCostTrainer(
         model,
         cost,
-        TrainerConfig(kind="learned_cost", lr=5.0e-3, cost_lr=5.0e-2, batch_size=8, log_every=1),
+        LearnedCostTrainerConfig(
+            lr=5.0e-3, cost_lr=5.0e-2, batch_size=8, log_every=1,
+            sinkhorn_reg=0.2, sinkhorn_iters=10,
+        ),
         device="cpu",
-        sinkhorn_reg=0.2,
-        sinkhorn_iters=10,
     )
     stats: list[TrainStats] = []
     result = trainer.fit(
@@ -443,16 +453,11 @@ def test_learned_cost_trains_both_networks() -> None:
 
 
 def test_learned_cost_checkpoint_round_trip(tmp_path: Path) -> None:
-    config = TrainerConfig(kind="learned_cost", lr=1.0e-2, cost_lr=1.0e-2, log_every=1)
-    cost = QuadraticPairCost()
-    trainer = LearnedCostTrainer(
-        _model(9),
-        cost,
-        config,
-        device="cpu",
-        sinkhorn_reg=0.2,
-        sinkhorn_iters=8,
+    config = LearnedCostTrainerConfig(
+        lr=1.0e-2, cost_lr=1.0e-2, log_every=1, sinkhorn_reg=0.2, sinkhorn_iters=8
     )
+    cost = QuadraticPairCost()
+    trainer = LearnedCostTrainer(_model(9), cost, config, device="cpu")
     trainer.fit(
         RingDataset(n_train=32),
         DummyCoupling(),
@@ -466,14 +471,7 @@ def test_learned_cost_checkpoint_round_trip(tmp_path: Path) -> None:
     trainer.save(tmp_path)
 
     restored_cost = QuadraticPairCost()
-    restored = LearnedCostTrainer(
-        TinyVelocity(hidden=32),
-        restored_cost,
-        config,
-        device="cpu",
-        sinkhorn_reg=0.2,
-        sinkhorn_iters=8,
-    )
+    restored = LearnedCostTrainer(TinyVelocity(hidden=32), restored_cost, config, device="cpu")
     restored.load(tmp_path)
     assert torch.allclose(restored_cost.log_scale, learned_scale)
     assert np.allclose(restored.sample(4, steps=2, seed=4), baseline)
@@ -483,10 +481,8 @@ def test_learned_cost_needs_two_candidates() -> None:
     trainer = LearnedCostTrainer(
         _model(10),
         QuadraticPairCost(),
-        TrainerConfig(batch_size=1),
+        LearnedCostTrainerConfig(batch_size=1, sinkhorn_reg=0.2, sinkhorn_iters=5),
         device="cpu",
-        sinkhorn_reg=0.2,
-        sinkhorn_iters=5,
     )
     with pytest.raises(ValueError, match="at least two"):
         trainer.fit(
@@ -503,17 +499,16 @@ def test_learned_cost_needs_two_candidates() -> None:
 
 
 def test_build_trainer_registry() -> None:
-    cfm = build_trainer(TrainerConfig(kind="cfm"), TinyVelocity(), device="cpu")
+    cfm = build_trainer(CFMTrainerConfig(), TinyVelocity(), device="cpu")
     assert isinstance(cfm, CFMTrainer) and not isinstance(cfm, WeightedCFMTrainer)
-    assert isinstance(cfm, Trainer)
     weighted = build_trainer(
-        TrainerConfig(kind="weighted_cfm"), TinyVelocity(), device="cpu"
+        WeightedCFMTrainerConfig(), TinyVelocity(), device="cpu"
     )
     assert isinstance(weighted, WeightedCFMTrainer)
     with pytest.raises(ValueError, match="cost model"):
-        build_trainer(TrainerConfig(kind="learned_cost"), TinyVelocity(), device="cpu")
+        build_trainer(LearnedCostTrainerConfig(), TinyVelocity(), device="cpu")
     learned = build_trainer(
-        TrainerConfig(kind="learned_cost"),
+        LearnedCostTrainerConfig(),
         TinyVelocity(),
         device="cpu",
         cost_model=QuadraticPairCost(),
@@ -521,13 +516,13 @@ def test_build_trainer_registry() -> None:
     assert isinstance(learned, LearnedCostTrainer)
     with pytest.raises(ValueError, match="only used by"):
         build_trainer(
-            TrainerConfig(kind="cfm"),
+            CFMTrainerConfig(),
             TinyVelocity(),
             device="cpu",
             cost_model=QuadraticPairCost(),
         )
-    with pytest.raises(ValueError, match="unknown trainer kind"):
-        build_trainer(TrainerConfig(kind="bogus"), TinyVelocity(), device="cpu")  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="unsupported trainer config"):
+        build_trainer(TrainerConfig(kind="cfm"), TinyVelocity(), device="cpu")
 
 
 def test_resolve_device() -> None:

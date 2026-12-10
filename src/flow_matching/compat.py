@@ -171,7 +171,7 @@ def train_cfm(
     from .seeding import seed_int
 
     torch.manual_seed(seed_int(dataset_name, arm, pool, seed, steps, "model"))
-    dim = int(data.shape[1])
+    dim = data.shape[1]
     model = VelocityMLP(dim).to(device)
     optimiser = torch.optim.Adam(model.parameters(), lr=DEFAULT_LR)
     rng = np.random.default_rng(seed_from(dataset_name, arm, pool, seed, steps, "train"))

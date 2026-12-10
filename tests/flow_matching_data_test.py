@@ -18,7 +18,7 @@ from typing import cast
 import numpy as np
 import pytest
 
-from flow_matching.contracts import Dataset, DatasetKind, DatasetSpec, Split
+from flow_matching.contracts import DatasetKind, DatasetSpec, Split
 from flow_matching.data import CIFAR10Dataset, ToyDataset, build_dataset
 from flow_matching.data.toys import TOY_KINDS, mode_centres
 
@@ -175,8 +175,7 @@ def test_sample_rejects_an_unknown_split() -> None:
 def test_build_dataset_returns_the_toy_registry_entry(kind: DatasetKind) -> None:
     """Every toy kind is registered and returns a `contracts.Dataset`."""
     dataset = build_dataset(DatasetSpec(kind=kind))
-    assert isinstance(dataset, ToyDataset)
-    assert isinstance(dataset, Dataset)
+    assert dataset.sample(4, split="train", rng=np.random.default_rng(0)).shape == (4, 2)
     assert dataset.spec.kind == kind
 
 

@@ -9,11 +9,14 @@ from __future__ import annotations
 
 from .config import (
     Arm,
+    CFMTrainerConfig,
     CouplingConfig,
     ExperimentSpec,
+    LearnedCostTrainerConfig,
     MetricConfig,
     ModelConfig,
     TrainerConfig,
+    WeightedCFMTrainerConfig,
 )
 from .contracts import (
     Coupling,
@@ -31,12 +34,14 @@ from .contracts import (
 __all__ = [
     "Arm",
     "Coupling",
+    "CFMTrainerConfig",
     "CouplingConfig",
     "CouplingContext",
     "Dataset",
     "DatasetSpec",
     "ExperimentSpec",
     "Metric",
+    "LearnedCostTrainerConfig",
     "MetricConfig",
     "ModelConfig",
     "PairBatch",
@@ -45,4 +50,5 @@ __all__ = [
     "Trainer",
     "TrainerConfig",
     "VelocityModel",
+    "WeightedCFMTrainerConfig",
 ]

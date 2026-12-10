@@ -21,7 +21,7 @@ import torch
 from jaxtyping import Float
 from torch import nn
 
-from ..config import TrainerConfig
+from ..config import CFMTrainerConfig
 from ..contracts import (
     Coupling,
     CouplingContext,
@@ -42,6 +42,7 @@ from .base import (
     resolve_device,
     sample_flow,
     save_checkpoint,
+    require_trainable,
     total_grad_norm,
     validate_weights,
 )
@@ -74,12 +75,8 @@ class CFMTrainer:
 
     model: nn.Module
 
-    def __init__(self, model: nn.Module, config: TrainerConfig, *, device: str = "auto") -> None:
-        if not isinstance(model, nn.Module):
-            raise TypeError(f"model must be a torch.nn.Module, got {type(model).__name__}")
-        if not any(True for _ in model.parameters()):
-            raise ValueError("model must have at least one parameter")
-        self.model = model
+    def __init__(self, model: nn.Module, config: CFMTrainerConfig, *, device: str = "auto") -> None:
+        self.model = require_trainable(model, name="model")
         self.config = config
         self.device: torch.device = resolve_device(device)
         self.model.to(self.device)
@@ -268,7 +265,7 @@ class CFMTrainer:
             raise ValueError("dataset points must have at least one feature")
         if not np.isfinite(target).all():
             raise ValueError("dataset sample contains non-finite values")
-        dimension = int(target.shape[1])
+        dimension = target.shape[1]
         if self._dim is not None and dimension != self._dim:
             raise ValueError(f"dataset dimension changed from {self._dim} to {dimension}")
         self._dim = dimension

@@ -28,6 +28,20 @@ from ..contracts import SamplerName
 CHECKPOINT_NAME = "trainer.pt"
 
 
+def require_trainable(module: nn.Module, *, name: str) -> nn.Module:
+    """Return `module` after checking it is a parameterised ``nn.Module``.
+
+    EN: Trainers need parameters and an optimiser; a parameterless module is a configuration
+    error, not a valid model. This is the single implementation of that invariant.
+    CN: 训练器需要参数与优化器；无参数模块是配置错误，不是合法模型。该检查只在这里实现一次。
+    """
+    if not isinstance(module, nn.Module):
+        raise TypeError(f"{name} must be a torch.nn.Module, got {type(module).__name__}")
+    if next(module.parameters(), None) is None:
+        raise ValueError(f"{name} must have at least one parameter")
+    return module
+
+
 def resolve_device(device: str | torch.device) -> torch.device:
     """Resolve `"auto"` to CUDA when available and validate an explicit request.
 

@@ -8,7 +8,7 @@ no second set of Hydra-only config classes.
 from __future__ import annotations
 
 from pathlib import Path
-from typing import Mapping, Sequence, cast
+from typing import Mapping, Sequence
 
 from hydra import compose, initialize_config_dir
 from hydra.core.config_store import ConfigStore
@@ -16,16 +16,68 @@ from omegaconf import DictConfig, OmegaConf
 
 from .config import (
     Arm,
+    CFMTrainerConfig,
     CouplingConfig,
     ExperimentSpec,
+    LearnedCostTrainerConfig,
     MetricConfig,
     ModelConfig,
     TrainerConfig,
+    WeightedCFMTrainerConfig,
 )
 from .contracts import DatasetSpec
 
 CONF_DIR = Path(__file__).resolve().parent / "conf"
 _REGISTERED = False
+
+
+def _as_int(value: object, *, name: str) -> int:
+    """Validate a loader value as an int; no string/number coercion."""
+    if isinstance(value, bool) or not isinstance(value, int):
+        raise TypeError(f"{name} must be an int, got {type(value).__name__}")
+    return value
+
+
+def _as_str(value: object, *, name: str) -> str:
+    """Validate a loader value as a str."""
+    if not isinstance(value, str):
+        raise TypeError(f"{name} must be a str, got {type(value).__name__}")
+    return value
+
+
+def _as_path(value: object, *, name: str) -> Path:
+    """Convert a loader path string to Path, once, at the boundary."""
+    if not isinstance(value, (str, Path)):
+        raise TypeError(f"{name} must be a str or Path, got {type(value).__name__}")
+    return Path(value)
+
+
+def _as_mapping(value: object, *, name: str) -> Mapping[str, object]:
+    """Validate a loader value as a string-keyed mapping."""
+    if not isinstance(value, Mapping):
+        raise TypeError(f"{name} must be a mapping, got {type(value).__name__}")
+    result: dict[str, object] = {}
+    for key, item in value.items():
+        if not isinstance(key, str):
+            raise TypeError(f"{name} keys must be strings, got {type(key).__name__}")
+        result[key] = item
+    return result
+
+
+def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
+    """Build the concrete trainer config selected by `kind`."""
+    values = dict(raw)
+    nfe = values.get("nfe")
+    if isinstance(nfe, list):
+        values["nfe"] = tuple(nfe)
+    kind = values.get("kind", "cfm")
+    if kind == "cfm":
+        return CFMTrainerConfig(**values)  # type: ignore[arg-type]
+    if kind == "weighted_cfm":
+        return WeightedCFMTrainerConfig(**values)  # type: ignore[arg-type]
+    if kind == "learned_cost":
+        return LearnedCostTrainerConfig(**values)  # type: ignore[arg-type]
+    raise ValueError(f"unknown trainer kind {kind!r}")
 
 
 def register_configs() -> None:
@@ -65,40 +117,36 @@ def _to_experiment(config: DictConfig | Mapping[str, object]) -> ExperimentSpec:
     for item in raw_arms:
         if not isinstance(item, Mapping):
             raise TypeError("each arm must be a mapping")
-        arm = cast(Mapping[str, object], item)
-        dataset_raw = arm.get("dataset")
-        if not isinstance(dataset_raw, Mapping):
-            raise TypeError("each arm needs a `dataset` mapping")
+        arm = _as_mapping(item, name="arm")
+        dataset_raw = _as_mapping(arm.get("dataset"), name="arm.dataset")
+        model_raw = _as_mapping(arm.get("model", {}), name="arm.model")
+        coupling_raw = _as_mapping(arm.get("coupling", {}), name="arm.coupling")
+        trainer_raw = _as_mapping(arm.get("trainer", {}), name="arm.trainer")
         metrics_raw = arm.get("metrics", [{}])
         if not isinstance(metrics_raw, list):
             raise TypeError("arm metrics must be a list")
-        overrides_raw = arm.get("overrides", {})
-        if not isinstance(overrides_raw, Mapping):
-            raise TypeError("arm overrides must be a mapping")
+        overrides_raw = _as_mapping(arm.get("overrides", {}), name="arm.overrides")
         arms.append(
             Arm(
-                name=str(arm["name"]),
-                dataset=DatasetSpec(**dict(dataset_raw)),
-                model=ModelConfig(**dict(cast(Mapping[str, object], arm.get("model", {})))),  # type: ignore[arg-type]
-                coupling=CouplingConfig(**dict(cast(Mapping[str, object], arm.get("coupling", {})))),  # type: ignore[arg-type]
-                trainer=TrainerConfig(**dict(cast(Mapping[str, object], arm.get("trainer", {})))),  # type: ignore[arg-type]
-                metrics=tuple(
-                    MetricConfig(**dict(cast(Mapping[str, object], metric)))  # type: ignore[arg-type]
-                    for metric in metrics_raw
-                ),
-                overrides={str(key): str(value) for key, value in overrides_raw.items()},
+                name=_as_str(arm["name"], name="arm.name"),
+                dataset=DatasetSpec(**dict(dataset_raw)),  # type: ignore[arg-type]
+                model=ModelConfig(**dict(model_raw)),  # type: ignore[arg-type]
+                coupling=CouplingConfig(**dict(coupling_raw)),  # type: ignore[arg-type]
+                trainer=_trainer_from_raw(trainer_raw),
+                metrics=tuple(MetricConfig(**dict(_as_mapping(metric, name="metric"))) for metric in metrics_raw),  # type: ignore[arg-type]
+                overrides={key: _as_str(value, name="override") for key, value in overrides_raw.items()},
             )
         )
     seeds_raw = raw.get("seeds", [0])
     if not isinstance(seeds_raw, list):
         raise TypeError("experiment seeds must be a list")
     return ExperimentSpec(
-        name=str(raw["name"]),
+        name=_as_str(raw["name"], name="experiment.name"),
         arms=tuple(arms),
-        seeds=tuple(int(cast(str | int, seed)) for seed in seeds_raw),
-        steps=int(cast(str | int, raw.get("steps", 10_000))),
-        out_root=Path(str(raw.get("out_root", "experiments/out/flow_matching"))),
-        device=str(raw.get("device", "auto")),
+        seeds=tuple(_as_int(seed, name="seed") for seed in seeds_raw),
+        steps=_as_int(raw.get("steps", 10_000), name="steps"),
+        out_root=_as_path(raw.get("out_root", "experiments/out/flow_matching"), name="out_root"),
+        device=_as_str(raw.get("device", "auto"), name="device"),
         resume=bool(raw.get("resume", False)),
         dry_run=bool(raw.get("dry_run", False)),
     )

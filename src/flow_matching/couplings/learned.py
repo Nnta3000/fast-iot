@@ -54,7 +54,7 @@ def sinkhorn_plan_torch(
         raise ValueError(f"reg must be > 0, got {reg}")
     if iters < 1:
         raise ValueError(f"iters must be >= 1, got {iters}")
-    side_source, side_target = int(cost.shape[0]), int(cost.shape[1])
+    side_source, side_target = cost.shape[0], cost.shape[1]
     centred = (
         cost
         - cost.mean(dim=1, keepdim=True)
@@ -133,7 +133,7 @@ class LearnedCostCoupling:
         CN: 可微熵正则计划；梯度流向代价网络的参数。
         """
         cost = self.cost(x0_pool, x1_pool)
-        expected = (int(x0_pool.shape[0]), int(x1_pool.shape[0]))
+        expected = (x0_pool.shape[0], x1_pool.shape[0])
         if tuple(cost.shape) != expected:
             raise ValueError(f"cost model returned shape {tuple(cost.shape)}, expected {expected}")
         return sinkhorn_plan_torch(cost, reg=self.reg, iters=self.iters)

@@ -10,7 +10,7 @@ from __future__ import annotations
 import dataclasses
 import json
 from pathlib import Path
-from typing import Sequence, cast
+from typing import Sequence
 
 import numpy as np
 
@@ -44,9 +44,18 @@ def _build_trainer(arm: Arm, model: object, *, device: str) -> Trainer:
 
 
 def _build_metrics(configs: Sequence[MetricConfig]) -> list[tuple[MetricConfig, Metric]]:
-    from .metrics import build_metric
+    from .metrics import Straightness, build_metric
 
-    return [(config, cast(Metric, build_metric(config))) for config in configs]
+    metrics: list[tuple[MetricConfig, Metric]] = []
+    for config in configs:
+        metric = build_metric(config)
+        if isinstance(metric, Straightness):
+            raise TypeError(
+                "straightness is a model diagnostic, not an array metric; "
+                "call it explicitly from the study"
+            )
+        metrics.append((config, metric))
+    return metrics
 
 
 def _config_dict(spec: ExperimentSpec) -> dict[str, object]:

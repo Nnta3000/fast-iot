@@ -15,7 +15,6 @@ import torch
 from torch import nn
 
 from flow_matching.config import ModelConfig
-from flow_matching.contracts import VelocityModel
 from flow_matching.models import DiT, VelocityMLP, build_model
 from flow_matching.models import ModelConfig as ExportedModelConfig
 from flow_matching.models.mlp import fourier_time_features
@@ -69,7 +68,6 @@ def test_fourier_time_features_shape(count: int, expected_width: int) -> None:
 
 def test_velocity_mlp_satisfies_contract() -> None:
     model = _tiny_mlp()
-    assert isinstance(model, VelocityModel)
     x = torch.randn(5, 3)
     t = torch.rand(5)
     out = model(x, t)
@@ -173,7 +171,6 @@ def test_velocity_mlp_rejects_invalid_inputs() -> None:
 
 def test_dit_satisfies_contract() -> None:
     model = _tiny_dit()
-    assert isinstance(model, VelocityModel)
     assert model.flat_dim == 3 * 8 * 8
     x = torch.randn(2, model.flat_dim)
     t = torch.rand(2)

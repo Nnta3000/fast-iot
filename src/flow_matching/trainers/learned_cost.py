@@ -30,10 +30,10 @@ import torch
 from jaxtyping import Float
 from torch import nn
 
-from ..config import TrainerConfig
+from ..config import LearnedCostTrainerConfig
 from ..contracts import PairBatch
 from ..couplings.learned import sinkhorn_plan_torch
-from .base import cfm_loss, cfm_target, finite_or_nan, module_dtype, total_grad_norm
+from .base import cfm_loss, cfm_target, finite_or_nan, module_dtype, require_trainable, total_grad_norm
 from .cfm import CFMTrainer, _StepOutcome
 
 
@@ -49,7 +49,9 @@ def _squared_distances(
     b = second.flatten(start_dim=1)
     if a.shape[1] != b.shape[1]:
         raise ValueError(f"feature sizes differ: {a.shape[1]} and {b.shape[1]}")
-    return ((a * a).sum(dim=1)[:, None] + (b * b).sum(dim=1)[None, :] - 2.0 * a @ b.T).clamp_min(0.0)
+    return (
+        (a * a).sum(dim=1)[:, None] + (b * b).sum(dim=1)[None, :] - 2.0 * a @ b.T
+    ).clamp_min(0.0)
 
 
 @torch.no_grad()
@@ -80,42 +82,28 @@ class LearnedCostTrainer(CFMTrainer):
     EN: The `coupling` passed to `fit` selects the candidate pairs for a step (for example an
     independent coupling). The cost network then re-pairs those candidates with a differentiable
     Sinkhorn plan. The velocity optimiser uses `config.lr`; the cost optimiser uses
-    `config.cost_lr`. `sinkhorn_reg`, `sinkhorn_iters` and `cost_weight` are trainer-level knobs
-    because `TrainerConfig` does not define them.
+    `config.cost_lr`; `sinkhorn_reg`, `sinkhorn_iters` and `cost_weight` come from the child
+    `LearnedCostTrainerConfig`.
 
     CN: `fit` 的 `coupling` 只负责为一歩挑选候选配对（例如独立耦合）；代价网络再用可微 Sinkhorn
     计划在这些候选上重新配对。速度优化器用 `config.lr`，代价优化器用 `config.cost_lr`。
-    `sinkhorn_reg`、`sinkhorn_iters` 与 `cost_weight` 是训练器级参数，因为 `TrainerConfig` 未定义。
+    `sinkhorn_reg`、`sinkhorn_iters` 与 `cost_weight` 来自子配置 `LearnedCostTrainerConfig`。
     """
 
     def __init__(
         self,
         model: nn.Module,
         cost_model: nn.Module,
-        config: TrainerConfig,
+        config: LearnedCostTrainerConfig,
         *,
         device: str = "auto",
-        sinkhorn_reg: float = 0.1,
-        sinkhorn_iters: int = 40,
-        cost_weight: float = 1.0,
     ) -> None:
         super().__init__(model, config, device=device)
-        if not isinstance(cost_model, nn.Module):
-            raise TypeError(f"cost_model must be a torch.nn.Module, got {type(cost_model).__name__}")
-        if not any(True for _ in cost_model.parameters()):
-            raise ValueError("cost_model must have at least one parameter")
-        if sinkhorn_reg <= 0:
-            raise ValueError(f"sinkhorn_reg must be > 0, got {sinkhorn_reg}")
-        if sinkhorn_iters < 1:
-            raise ValueError(f"sinkhorn_iters must be >= 1, got {sinkhorn_iters}")
-        if cost_weight <= 0:
-            raise ValueError(f"cost_weight must be > 0, got {cost_weight}")
-        self.cost_model: nn.Module = cost_model
-        self.cost_model.to(self.device)
+        self.cost_model = require_trainable(cost_model, name="cost_model").to(self.device)
         self.cost_optimiser = torch.optim.Adam(self.cost_model.parameters(), lr=config.cost_lr)
-        self.sinkhorn_reg = float(sinkhorn_reg)
-        self.sinkhorn_iters = int(sinkhorn_iters)
-        self.cost_weight = float(cost_weight)
+        self.sinkhorn_reg = config.sinkhorn_reg
+        self.sinkhorn_iters = config.sinkhorn_iters
+        self.cost_weight = config.cost_weight
 
     def _train_step(
         self,
@@ -135,7 +123,9 @@ class LearnedCostTrainer(CFMTrainer):
         x0, x1, weights = self._prepare_batch(batch)
         dtype = module_dtype(self.model)
         if x0.shape[0] < 2:
-            raise ValueError("learned-cost training needs at least two candidate pairs per step")
+            raise ValueError(
+                "learned-cost training needs at least two candidate pairs per step"
+            )
         cost = self.cost_model(x0, x1)
         if cost.shape != (x0.shape[0], x1.shape[0]):
             raise ValueError(
@@ -143,12 +133,16 @@ class LearnedCostTrainer(CFMTrainer):
             )
         if not cost.is_floating_point():
             raise ValueError("cost_model must return a floating-point matrix")
-        plan = sinkhorn_plan_torch(cost, reg=self.sinkhorn_reg, iters=self.sinkhorn_iters)
+        plan = sinkhorn_plan_torch(
+            cost, reg=self.sinkhorn_reg, iters=self.sinkhorn_iters
+        )
         plan_error = float((plan.sum(dim=1) - 1.0 / plan.shape[0]).detach().abs().sum())
         with torch.no_grad():
             columns = plan.argmax(dim=1)
             x1_paired = x1[columns]
-        t = torch.rand((x0.shape[0],), generator=generator, device=self.device, dtype=dtype)
+        t = torch.rand(
+            (x0.shape[0],), generator=generator, device=self.device, dtype=dtype
+        )
         x_t, target = cfm_target(x0, x1_paired, t)
         prediction = self.model(x_t, t)
         velocity_loss = cfm_loss(prediction, target, weights=weights)
@@ -193,7 +187,11 @@ class LearnedCostTrainer(CFMTrainer):
         super()._restore_payload(payload)
         cost_state = payload.get("cost_model")
         optimiser_state = payload.get("cost_optimiser")
-        if not isinstance(cost_state, Mapping) or not isinstance(optimiser_state, Mapping):
-            raise ValueError("learned-cost checkpoint is missing the cost network or its optimiser")
+        if not isinstance(cost_state, Mapping) or not isinstance(
+            optimiser_state, Mapping
+        ):
+            raise ValueError(
+                "learned-cost checkpoint is missing the cost network or its optimiser"
+            )
         self.cost_model.load_state_dict(cast(Mapping[str, torch.Tensor], cost_state))
         self.cost_optimiser.load_state_dict(cast(dict[str, object], optimiser_state))

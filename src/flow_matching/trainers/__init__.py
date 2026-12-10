@@ -10,11 +10,10 @@ CN: 每个训练器拥有模型、优化器与 EMA，消费 `Coupling`，通过�
 
 from __future__ import annotations
 
-from typing import cast
 
 from torch import nn
 
-from ..config import TrainerConfig
+from ..config import CFMTrainerConfig, LearnedCostTrainerConfig, TrainerConfig, WeightedCFMTrainerConfig
 from ..contracts import Trainer
 from .base import (
     CHECKPOINT_NAME,
@@ -66,19 +65,22 @@ def build_trainer(
     CN: `learned_cost` 需要注入代价网络 `cost_model(x0, x1) -> (b, b)`，因为契约的
     `CouplingContext` 没有该字段；其余类型拒绝代价模型。返回值满足 `contracts.Trainer`。
     """
-    if config.kind == "cfm":
-        if cost_model is not None:
-            raise ValueError("a cost_model is only used by the learned_cost trainer")
-        return cast(Trainer, CFMTrainer(model, config, device=device))
-    if config.kind == "weighted_cfm":
-        if cost_model is not None:
-            raise ValueError("a cost_model is only used by the learned_cost trainer")
-        return cast(Trainer, WeightedCFMTrainer(model, config, device=device))
-    if config.kind == "learned_cost":
+    if isinstance(config, LearnedCostTrainerConfig):
         if cost_model is None:
             raise ValueError(
                 "the learned_cost trainer needs an injected cost model: "
                 "build_trainer(..., cost_model=...)"
             )
-        return cast(Trainer, LearnedCostTrainer(model, cost_model, config, device=device))
-    raise ValueError(f"unknown trainer kind {config.kind!r}")
+        return LearnedCostTrainer(model, cost_model, config, device=device)
+    if isinstance(config, WeightedCFMTrainerConfig):
+        if cost_model is not None:
+            raise ValueError("a cost_model is only used by the learned_cost trainer")
+        return WeightedCFMTrainer(model, config, device=device)
+    if isinstance(config, CFMTrainerConfig):
+        if cost_model is not None:
+            raise ValueError("a cost_model is only used by the learned_cost trainer")
+        return CFMTrainer(model, config, device=device)
+    raise TypeError(
+        f"unsupported trainer config {type(config).__name__}; "
+        "use CFMTrainerConfig, WeightedCFMTrainerConfig or LearnedCostTrainerConfig"
+    )

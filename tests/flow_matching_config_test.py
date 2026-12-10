@@ -14,7 +14,7 @@ from flow_matching.config import (
     ExperimentSpec,
     MetricConfig,
     ModelConfig,
-    TrainerConfig,
+    CFMTrainerConfig,
 )
 from flow_matching.contracts import DatasetSpec
 from flow_matching.hydra_config import load_experiment
@@ -26,23 +26,23 @@ def _arm(name: str = "a") -> Arm:
     return Arm(name=name, dataset=DatasetSpec(kind="two_moons"))
 
 
-def test_experiment_spec_normalises_lists_from_hydra() -> None:
-    """EN: OmegaConf gives lists; the frozen dataclass stores tuples and a Path.
-    CN: OmegaConf 给出 list；冻结 dataclass 保存 tuple 与 Path。"""
-    spec = ExperimentSpec(name="x", arms=[_arm()], seeds=[0, 1], out_root="out")  # type: ignore[arg-type]
-    assert isinstance(spec.arms, tuple)
-    assert isinstance(spec.seeds, tuple)
-    assert isinstance(spec.out_root, Path)
+def test_experiment_spec_rejects_untyped_lists() -> None:
+    """EN: normalization belongs to the loader, not to the domain dataclass.
+    CN: 归一化属于加载器，不属于领域 dataclass。"""
+    with pytest.raises(TypeError, match="arms must be a tuple"):
+        ExperimentSpec(name="x", arms=[_arm()], seeds=(0,), out_root=Path("out"))  # type: ignore[arg-type]
+    with pytest.raises(TypeError, match="seeds must be a tuple"):
+        ExperimentSpec(name="x", arms=(_arm(),), seeds=[0], out_root=Path("out"))  # type: ignore[arg-type]
 
 
 def test_hydra_loads_the_canonical_experiment_spec() -> None:
     """EN: the adapter returns ExperimentSpec, not a Hydra-only mirror.
     CN: 适配层返回 ExperimentSpec，而不是 Hydra-only 镜像。"""
     spec = load_experiment()
-    assert isinstance(spec, ExperimentSpec)
-    assert isinstance(spec.arms, tuple)
-    assert all(isinstance(arm, Arm) for arm in spec.arms)
-    assert isinstance(spec.arms[0].metrics[0], MetricConfig)
+    assert spec.name == "toy_mac"
+    assert [arm.name for arm in spec.arms] == ["independent", "mac_l0.1"]
+    assert spec.arms[0].metrics[0].kind == "sliced_w2"
+    assert isinstance(spec.arms[0].trainer, CFMTrainerConfig)
 
 
 def test_hydra_override_reaches_the_second_arm() -> None:
@@ -60,7 +60,7 @@ def test_component_kinds_are_validated_early() -> None:
     with pytest.raises(ValueError, match="unknown coupling kind"):
         CouplingConfig(kind="nope")
     with pytest.raises(ValueError, match="unknown trainer kind"):
-        TrainerConfig(kind="nope")
+        CFMTrainerConfig(kind="nope")
     with pytest.raises(ValueError, match="unknown metric kind"):
         MetricConfig(kind="nope")
     with pytest.raises(ValueError, match="unknown dataset kind"):

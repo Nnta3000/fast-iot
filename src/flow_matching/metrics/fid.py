@@ -218,7 +218,7 @@ class FID:
         return FeatureStatistics(
             mean=matrix.mean(axis=0),
             covariance=np.asarray(covariance, dtype=np.float64),
-            count=int(matrix.shape[0]),
+            count=matrix.shape[0],
         )
 
     def _ensure_model(self) -> tuple[nn.Module, torch.device]:

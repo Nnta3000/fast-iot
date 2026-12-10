@@ -50,7 +50,7 @@ def check_pools(context: CouplingContext) -> tuple[int, int, int]:
         raise ValueError(
             f"source and target pools must share a device, got {x0_pool.device} and {x1_pool.device}"
         )
-    return int(x0_pool.shape[0]), int(x1_pool.shape[0]), int(x0_pool.shape[1])
+    return x0_pool.shape[0], x1_pool.shape[0], x0_pool.shape[1]
 
 
 def require_batch_size(batch_size: int, *, available: int, what: str) -> None:
