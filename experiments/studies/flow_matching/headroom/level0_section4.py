@@ -32,6 +32,8 @@ from torch import nn
 
 from experiments.records import RunRecord, write_records
 from flow_matching.compat import VelocityMLP
+from flow_matching.couplings.learned import sinkhorn_plan_torch
+from flow_matching.couplings.mac import mac_cost_fast
 from experiments.studies.flow_matching.headroom.level0_gate import (
     BATCH,
     EMA_DECAY,
@@ -123,47 +125,13 @@ def _w2_columns(x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
 
 
 def _mac_error_pairs(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: per-pair MAC error, averaged over t=0 and t=1, stop-gradient. CN: 每对 MAC 误差，t=0/1 平均，stop-grad。"""
-    with torch.no_grad():
-        zero = torch.zeros(x0.shape[0], 1, device=x0.device)
-        one = torch.ones(x0.shape[0], 1, device=x0.device)
-        left = model(x0, zero) + x0
-        right = model(x1, one) - x1
-        first = ((left - x1) ** 2).sum(1)
-        second = ((x0 - right) ** 2).sum(1)
-    return 0.5 * (first + second)
+    """EN: per-pair MAC error, the diagonal of the library's endpoint cost. CN: 逐对 MAC 误差，取库端点代价的对角线。"""
+    return torch.diagonal(mac_cost_fast(model, x0, x1))
 
 
 def _mac_error_matrix(model: VelocityMLP, x0: torch.Tensor, x1: torch.Tensor) -> torch.Tensor:
-    """EN: full B x B MAC error matrix, stop-gradient. CN: 完整 B x B MAC 误差矩阵，stop-grad。"""
-    with torch.no_grad():
-        zero = torch.zeros(x0.shape[0], 1, device=x0.device)
-        one = torch.ones(x1.shape[0], 1, device=x1.device)
-        left = model(x0, zero) + x0
-        right = model(x1, one) - x1
-        first = ((left[:, None, :] - x1[None, :, :]) ** 2).sum(-1)
-        second = ((x0[:, None, :] - right[None, :, :]) ** 2).sum(-1)
-    return 0.5 * (first + second)
-
-
-def _sinkhorn_grad(cost: torch.Tensor, *, rel_reg: float = 0.1, iters: int = COST_ITERS) -> torch.Tensor:
-    """EN: differentiable log-domain Sinkhorn, fixed 50 unrolled iterations. CN: 可微对数域 Sinkhorn，固定 50 次展开。"""
-    side = int(cost.shape[0])
-    centred = cost - cost.mean(1, keepdim=True) - cost.mean(0, keepdim=True) + cost.mean()
-    eps = float(rel_reg) * float(centred.detach().std().clamp_min(1e-12))
-    kernel = -centred / eps
-    log_mass = -math.log(side)
-    u = torch.zeros(side, dtype=cost.dtype, device=cost.device)
-    v = torch.zeros(side, dtype=cost.dtype, device=cost.device)
-    for _ in range(int(iters)):
-        u = log_mass - torch.logsumexp(kernel + v[None, :], dim=1)
-        v = log_mass - torch.logsumexp(kernel + u[:, None], dim=0)
-    plan = torch.exp(kernel + u[:, None] + v[None, :])
-    if not torch.isfinite(plan).all():
-        raise FloatingPointError("learned-cost Sinkhorn produced a non-finite plan")
-    if abs(float(plan.detach().sum()) - 1.0) > 1e-2:
-        raise FloatingPointError("learned-cost Sinkhorn plan is not normalised")
-    return plan
+    """EN: full B x B MAC error matrix from `flow_matching.couplings.mac`. CN: 来自库的完整 B×B MAC 误差矩阵。"""
+    return mac_cost_fast(model, x0, x1)
 
 
 class LinearCost(nn.Module):
@@ -387,7 +355,7 @@ def _diagnose(spec: ArmSpec, model: VelocityMLP | None, cost: nn.Module | None, 
         pool_x0 = x0[:PLAN_POOL]
         pool_x1 = x1[:PLAN_POOL]
         exact_pool = _exact_columns(pool_x0, pool_x1)
-        plan = _sinkhorn_grad(cost(pool_x0, pool_x1), rel_reg=0.1, iters=COST_ITERS).detach()
+        plan = sinkhorn_plan_torch(cost(pool_x0, pool_x1), reg=0.1, iters=COST_ITERS).detach()
         generator = torch.Generator(device=device).manual_seed(seed_int_diag(name, width, seed, spec.name))
         rows = torch.randint(0, PLAN_POOL, (BATCH,), generator=generator, device=device)
         columns = torch.multinomial(plan[rows], 1, generator=generator).squeeze(1)
@@ -499,7 +467,7 @@ def _train(name: str, width: int, seed: int, spec: ArmSpec, device: str, log_pat
                 error = error.flatten()[permutation].reshape_as(error)
             error = (error - error.mean()) / error.std().clamp_min(1e-6)
             matrix = cost(pool_x0, pool_x1)
-            plan = _sinkhorn_grad(matrix, rel_reg=0.1, iters=COST_ITERS)
+            plan = sinkhorn_plan_torch(matrix, reg=0.1, iters=COST_ITERS)
             cost_loss = (plan * error).sum() + spec.penalty * cost.penalty(pool_x0, pool_x1)
             cost_opt.zero_grad(set_to_none=True)
             cost_loss.backward()
