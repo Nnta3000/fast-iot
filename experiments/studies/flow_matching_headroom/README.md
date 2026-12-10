@@ -266,6 +266,13 @@ a zero-initialised squared residual `||dU||^2` has zero gradient at `U=0` and wo
 CIFAR pixels because squared distances are ~10³ there, so `exp(-d^2/2)` underflows and the kernel is constant; the
 2-D RBF arm is the non-quadratic test. Jobs: `jobs_cifar_learned_costs.txt`.
 
+> **Correction 2026-12-10 — the first server runs are invalid.** The 2026-12-09 queues ran at commit `a48feed`.
+> The 2-D battery used the wrong `t=1` MAC sign (`x0 - (v(x1,1)-x1)`); its 240 runs are invalid. The CIFAR battery
+> used the `@torch.no_grad` `cifar._sinkhorn_log` for the cost loss, so every cost stayed at its identity
+> (`plan_drift=0`, identical plans across all arms and seeds); its FIDs are a W2-Sinkhorn replicate, not a
+> learned-cost result. The 2-D fix is `79e13cf`; the CIFAR script now uses a differentiable Sinkhorn and a
+> zero-drift guard. Both batteries must be rerun.
+
 ```bash
 # 2-D: 100-step profile, then the twelve-arm queue
 python -m experiments.studies.flow_matching_headroom.level0_section4 --profile \

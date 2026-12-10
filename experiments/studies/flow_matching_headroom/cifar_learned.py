@@ -65,7 +65,6 @@ from experiments.studies.flow_matching_headroom.cifar import (
     _mac_cost,
     _quantise,
     _sample,
-    _sinkhorn_log,
     _step,
     _straightness,
 )
@@ -194,6 +193,36 @@ def _make_cost(arm: str) -> nn.Module:
     raise ValueError(f"unknown learned arm: {arm!r}")
 
 
+def _sinkhorn_grad(cost: torch.Tensor, rel_reg: float, iters: int, tol: float = 1e-3,
+                   check: int = 20) -> tuple[torch.Tensor, float, int]:
+    """EN: differentiable log-domain Sinkhorn. The `cifar._sinkhorn_log` version is `@torch.no_grad` and is
+    correct for `mac_full`/`w2_sinkhorn`, but it silently detaches the plan from a learned cost. The learned
+    battery needs the plan graph so the cost parameters receive the plan-weighted error gradient.
+    CN: 可微对数域 Sinkhorn。`cifar._sinkhorn_log` 是 `@torch.no_grad`，对 `mac_full`/`w2_sinkhorn` 正确，但会把
+    计划从学习代价上静默断开；learned battery 需要计划图，使代价参数获得计划加权误差梯度。"""
+    side = int(cost.shape[0])
+    centred = cost - cost.mean(1, keepdim=True) - cost.mean(0, keepdim=True) + cost.mean()
+    eps = float(rel_reg) * float(centred.detach().std().clamp_min(1e-12))
+    kernel = -centred / eps
+    log_mass = -math.log(side)
+    u = torch.zeros(side, dtype=cost.dtype, device=cost.device)
+    v = torch.zeros(side, dtype=cost.dtype, device=cost.device)
+    iteration = 0
+    for iteration in range(1, int(iters) + 1):
+        u = log_mass - torch.logsumexp(kernel + v[None, :], dim=1)
+        v = log_mass - torch.logsumexp(kernel + u[:, None], dim=0)
+        if iteration % check == 0:
+            plan = torch.exp(kernel + u[:, None] + v[None, :])
+            if float((plan.sum(1) - 1.0 / side).abs().sum().detach()) < tol:
+                break
+    plan = torch.exp(kernel + u[:, None] + v[None, :])
+    error = float((plan.sum(1) - 1.0 / side).abs().sum().detach())
+    total = float(plan.sum().detach())
+    if not (math.isfinite(error) and math.isfinite(total) and abs(total - 1.0) < 1e-2):
+        raise FloatingPointError(f"Sinkhorn plan invalid: sum {total}, error {error}, eps {eps}")
+    return plan, error, iteration
+
+
 def _optimizer_to(optimiser: torch.optim.Optimizer, device: str) -> None:
     """EN: move restored optimiser state to the parameter device. CN: 把恢复的优化器状态移到参数设备。"""
     for state in optimiser.state.values():
@@ -280,11 +309,13 @@ def _train(arm: str, seed: int, penalty: float, args: argparse.Namespace, images
                 error = error.flatten()[permutation].reshape_as(error)
             error = ((error - error.mean()) / error.std().clamp_min(1e-6)).float()
             matrix = cost(x0, x1)
-            plan, sinkhorn_error, sinkhorn_iters = _sinkhorn_log(matrix, args.mac_reg_rel, args.cost_iters)
+            plan, sinkhorn_error, sinkhorn_iters = _sinkhorn_grad(matrix, args.mac_reg_rel, args.cost_iters)
             cost_loss = (plan * error).sum() + penalty * cost.penalty()
             cost_opt.zero_grad(set_to_none=True)
             cost_loss.backward()
             cost_opt.step()
+            if step == warmup and float(cost.drift()) == 0.0:
+                raise RuntimeError("learned cost did not move after its first step; the plan is not differentiable")
             with torch.no_grad():
                 columns = torch.multinomial(plan.detach(), 1, generator=generator).squeeze(1)
                 stats["plan_entropy"].append(float(
