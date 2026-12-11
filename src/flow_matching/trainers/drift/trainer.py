@@ -31,7 +31,7 @@ from ..base import (
     total_grad_norm,
 )
 from .features import build_feature_extractor
-from .field import compute_drift_multi
+from .field import compute_drift_multi, compute_score_drift
 
 __all__ = ["DriftTrainer"]
 
@@ -102,6 +102,7 @@ class DriftTrainer:
         dtype = module_dtype(self.model)
         rng = np.random.default_rng(int(seed))
         noise_generator = torch.Generator(device=self.device).manual_seed(int(seed))
+        field_generator = torch.Generator(device=self.device).manual_seed(int(seed) + 1)
         history: list[TrainStats] = []
         if steps == 0:
             return self._result(history)
@@ -136,13 +137,37 @@ class DriftTrainer:
                         f"{tuple(current.shape)}, {tuple(pos.shape)}, {tuple(neg.shape)}"
                     )
                 with torch.no_grad():
-                    drift = compute_drift_multi(
-                        current.detach(),
-                        pos,
-                        neg,
-                        temperatures=self.config.temperatures,
-                        ignore_self=True,
-                    )
+                    if self.config.field_kind == "paper":
+                        drift = compute_drift_multi(
+                            current.detach(),
+                            pos,
+                            neg,
+                            temperatures=self.config.temperatures,
+                            ignore_self=True,
+                        )
+                    else:
+                        temperature = float(self.config.temperatures[0])
+                        if self.config.field_kind == "score_z":
+                            noise = torch.randn(
+                                current.shape,
+                                generator=field_generator,
+                                device=current.device,
+                                dtype=current.dtype,
+                            )
+                            z = current.detach() + temperature * noise
+                        elif self.config.field_kind == "score_x":
+                            z = current.detach()
+                        else:  # pragma: no cover - DriftTrainerConfig validates the value
+                            raise RuntimeError(
+                                f"unknown field_kind {self.config.field_kind!r}"
+                            )
+                        drift = compute_score_drift(
+                            z,
+                            pos,
+                            neg,
+                            temperature=temperature,
+                            ignore_self=True,
+                        )
                 target = (current.detach() + drift).detach()
                 loss = loss + ((current - target) ** 2).mean()
                 drift_sq = drift_sq + drift.square().mean()

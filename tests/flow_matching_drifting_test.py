@@ -19,7 +19,7 @@ from flow_matching.config import (
 from flow_matching.data import build_dataset
 from flow_matching.models import build_generator
 from flow_matching.trainers import DriftTrainer, build_trainer
-from flow_matching.trainers.drift import compute_drift, compute_drift_multi
+from flow_matching.trainers.drift import compute_drift, compute_drift_multi, compute_score_drift
 
 
 def _generator(dim: int = 2) -> torch.nn.Module:
@@ -51,6 +51,82 @@ def test_drift_multi_sums_temperatures() -> None:
         x, positive, negative, temperature=0.2
     )
     assert torch.allclose(values, expected, atol=1e-6)
+
+
+def test_score_field_is_zero_when_sets_match() -> None:
+    """EN: the separate-softmax score field is zero when positives and negatives coincide.
+    CN: 正负集合相同时，分离 softmax 的分数场为零。"""
+    z = torch.randn(16, 3)
+    y = torch.randn(16, 3)
+    field = compute_score_drift(z, y, y, temperature=0.2)
+    assert torch.allclose(field, torch.zeros_like(field), atol=1e-6)
+
+
+def test_score_field_matches_gaussian_score_difference() -> None:
+    """EN: for Gaussian p and q the field is the constant sigma^2 score difference, at x and z.
+    CN: 对高斯 p、q，场为常数 sigma^2 分数差；在 x 与 z 处都成立。"""
+    torch.manual_seed(0)
+    count = 2048
+    temperature = 0.5
+    x = torch.randn(count, 2)
+    y_pos = 1.0 + torch.randn(count, 2)
+    y_neg = torch.randn(count, 2)
+    # p = N((1, 1), I), q = N(0, I), Gaussian smoothing gives covariance (1 + sigma^2) I.
+    expected_value = temperature**2 / (1.0 + temperature**2)
+    expected = torch.tensor([expected_value, expected_value], dtype=x.dtype)
+    field_x = compute_score_drift(x, y_pos, y_neg, temperature=temperature)
+    field_z = compute_score_drift(
+        x + temperature * torch.randn_like(x),
+        y_pos,
+        y_neg,
+        temperature=temperature,
+    )
+    torch.testing.assert_close(field_x.mean(dim=0), expected, atol=0.05, rtol=0.0)
+    torch.testing.assert_close(field_z.mean(dim=0), expected, atol=0.05, rtol=0.0)
+
+
+def test_score_field_removes_the_matching_negative() -> None:
+    """EN: `ignore_self` drops the diagonal for the same generated batch.
+    CN: `ignore_self` 在同一生成批次中去除对角线。"""
+    torch.manual_seed(1)
+    z = torch.randn(8, 2)
+    y_pos = torch.randn(8, 2)
+    with_self = compute_score_drift(z, y_pos, z, temperature=0.2, ignore_self=True)
+    without_self = compute_score_drift(z, y_pos, z, temperature=0.2, ignore_self=False)
+    assert not torch.allclose(with_self, without_self)
+    assert torch.isfinite(with_self).all()
+
+
+@pytest.mark.parametrize("field_kind", ["score_x", "score_z"])
+def test_drift_trainer_score_field_one_step(field_kind: str) -> None:
+    """EN: both score-field variants train one finite step and sample.
+    CN: 两个分数场变体都能完成一步有限训练并采样。"""
+    dataset = build_dataset(
+        DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
+    )
+    config = DriftTrainerConfig(
+        batch_size=8,
+        n_pos=8,
+        temperatures=(0.2,),
+        log_every=1,
+        lr=1e-2,
+        field_kind=field_kind,
+    )
+    trainer = DriftTrainer(_generator(), config, device="cpu")
+    result = trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
+    assert np.isfinite(result.final_loss)
+    samples = trainer.sample(5, seed=0)
+    assert samples.shape == (5, 2)
+    assert np.all(np.isfinite(samples))
+
+
+def test_drift_config_validates_score_fields() -> None:
+    """EN: score fields use one bandwidth and a known field kind.
+    CN: 分数场只接受一个带宽，且 field_kind 必须已知。"""
+    with pytest.raises(ValueError, match="one Gaussian bandwidth"):
+        DriftTrainerConfig(field_kind="score_x", temperatures=(0.1, 0.2))
+    with pytest.raises(ValueError, match="field_kind"):
+        DriftTrainerConfig(field_kind="unknown")
 
 
 def test_drift_trainer_one_step() -> None:

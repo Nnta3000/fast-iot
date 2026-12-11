@@ -30,6 +30,7 @@ COUPLING_KINDS = frozenset(
     }
 )
 TRAINER_KINDS = frozenset({"flow_matching", "cfm", "weighted_cfm", "learned_cost", "drift"})
+DRIFT_FIELD_KINDS = frozenset({"paper", "score_x", "score_z"})
 METRIC_KINDS = frozenset({"sliced_w2", "energy", "exact_w2", "straightness", "fid"})
 PLAN_SOLVERS = frozenset({"emd", "sinkhorn"})
 ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
@@ -37,6 +38,7 @@ ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
 ModelKind = str
 CouplingKind = str
 TrainerKind = str
+DriftFieldKind = str
 MetricKind = str
 PlanSolver = str
 
@@ -180,19 +182,24 @@ class LearnedCostTrainerConfig(CFMTrainerConfig):
 
 @dataclass(frozen=True)
 class DriftTrainerConfig(TrainerConfig):
-    """One-step drifting trainer: kernel temperatures and positive sample count.
+    """One-step drifting trainer: kernel temperatures, positives and field kind.
 
     EN: The generated batch is the negative set; `n_pos` real samples are drawn each step.
-    Feature extraction is identity in the first package slice; a pretrained encoder can be
-    injected later without changing this config's trainer contract.
-    CN: 生成批次是负样本；每步抽取 `n_pos` 个真实正样本。首个包内版本使用恒等特征；
-    预训练编码器后续注入，不改变训练器契约。
+    `field_kind="paper"` is the current Algorithm 2 field. `"score_x"` and `"score_z"` are the
+    isolated Gaussian score-field comparison; they require one temperature and use separate
+    softmaxes with same-batch negatives and diagonal removal. Feature extraction is identity in
+    the first package slice; a pretrained encoder can be injected later without changing this
+    config's trainer contract.
+    CN: 生成批次是负样本；每步抽取 `n_pos` 个真实正样本。`field_kind="paper"` 是当前 Algorithm 2 场；
+    `"score_x"` 与 `"score_z"` 是隔离的高斯分数场比较，要求一个温度，并使用分离 softmax、同批负样本
+    与对角线去除。首个包内版本使用恒等特征；预训练编码器后续注入，不改变训练器契约。
     """
 
     kind: TrainerKind = "drift"
     temperatures: tuple[float, ...] = (0.05,)
     n_pos: int = 64
     feature_kind: str = "identity"
+    field_kind: DriftFieldKind = "paper"
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -204,6 +211,15 @@ class DriftTrainerConfig(TrainerConfig):
             raise ValueError("n_pos must be >= 1")
         if self.feature_kind != "identity":
             raise ValueError(f"unknown feature_kind {self.feature_kind!r}; known: ['identity']")
+        if self.field_kind not in DRIFT_FIELD_KINDS:
+            raise ValueError(
+                f"unknown field_kind {self.field_kind!r}; known: {sorted(DRIFT_FIELD_KINDS)}"
+            )
+        if self.field_kind != "paper" and len(self.temperatures) != 1:
+            raise ValueError(
+                "the score_x and score_z fields use one Gaussian bandwidth/noise scale; "
+                f"got temperatures={self.temperatures}"
+            )
 
 
 @dataclass(frozen=True)
