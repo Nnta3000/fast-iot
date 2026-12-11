@@ -162,7 +162,8 @@ There is no single regeneration script. Each study owns a driver:
 ## 7. Figures
 
 `../figures/make_figures.py` builds F2–F5 and `make_study_figures.py` builds F7–F14 from saved
-records, never by recomputation. Every built figure has a tracked sibling
+records, never by recomputation. F15 is built by the one-step study's `analyse.py`. Every built
+figure has a tracked sibling
 `metadata/<name>.caption.md` and a `metadata/<name>.csv` with one row per plotted point
 (`../figures/FIGURE_STYLE.md` is the contract). F6 (surface maps) and F11 are not built; F1 is skipped
 because no geometry record exists; F3 and F4 are built from records that are missing or git-ignored,

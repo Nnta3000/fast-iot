@@ -133,6 +133,9 @@ ARM_COLORS: dict[str, str] = {
     "G1": GREY_SOFT,
     "G2": _palette(3),
     "G3": _palette(4),
+    # 一步式 drifting：生成分布与目标分布
+    "drift": _palette(7),
+    "target": _palette(3),
 }
 
 # CN: 标记形状同时变化，保证灰度可读。EN: marker shapes vary too, for greyscale readability.
@@ -169,6 +172,9 @@ ARM_MARKERS: dict[str, str] = {
     "G1": "s",
     "G2": "^",
     "G3": "D",
+    # one-step drifting: generated points and the target reference
+    "drift": "o",
+    "target": "x",
 }
 
 # CN: 同一方法在不同记录里可能用不同名字（`iot` 与 `learned`），这里给一个别名表，

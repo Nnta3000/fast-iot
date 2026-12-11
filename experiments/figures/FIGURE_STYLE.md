@@ -21,7 +21,8 @@ picture.
 - `metadata/` sits beside `out/`, not inside it, because `out/` is git-ignored and "what is plotted here"
   must survive a clone.
 - One launch builds a family of figures: `.venv/bin/python -m experiments.figures.make_figures` (F2–F5)
-  or `.venv/bin/python -m experiments.figures.make_study_figures` (F6–F13).
+  or `.venv/bin/python -m experiments.figures.make_study_figures` (F6–F14). F15 is built by
+  `experiments/studies/one_step/drifting_two_gaussians/analyse.py` from its study's records.
 - Each build prints the figure's footer text to stdout (`print_caption`), so a log records what the figure
   claims without opening the PNG.
 

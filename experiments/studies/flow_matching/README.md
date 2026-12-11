@@ -17,3 +17,6 @@ moving records would break every report, so they are not moved.
 The shared library is `src/flow_matching/`; its contract is `src/flow_matching/SPEC.md`. A study
 directory may contain configs, analysis and study-specific cost/arm definitions, but not a trainer,
 a coupling, an EMA, a Sinkhorn solver or a MAC cost.
+
+One-step methods (the drifting trainer) are a separate axis in `../one_step/`; they have no
+coupling and no NFE sweep, so they are not another arm of these coupling studies.

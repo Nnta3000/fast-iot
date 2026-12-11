@@ -26,6 +26,7 @@ Experiments answer two different kinds of question, and the directories say whic
 | **`studies/flow_matching/`** | toy generative data | does an exact/global coupling beat minibatch OT at equal steps? |
 | **`studies/flow_matching/headroom/`** | toys + CIFAR-10 | is there headroom beyond W2 OT for a model-aligned / teacher coupling? |
 | **`studies/flow_matching/cost_learning/`** | toy generative data | does a learned cost beat fixed L2 on a soft-target / anchor objective? |
+| **`studies/one_step/`** | toy generative data | can a one-step generator learn a target without an ODE or a coupling? |
 | `benchmarks/` | frozen instances | cross-method comparison under a fixed protocol |
 | `studies/iot/harness/` | — | iOT/OT-only machinery: config, preprocessing, splits, records, metrics, gates |
 
@@ -45,10 +46,12 @@ experiments/
 │   │                            inverse_cost_recovery/
 │   ├── ot/                      hello_scan_benchmark, hello_solver_benchmark,
 │   │                            cupdlpx_master_benchmark
-│   └── flow_matching/
-│       ├── coupling/            v1/v2 coupling-pool study (toys)
-│       ├── headroom/            headroom beyond W2 OT: toys + CIFAR server script
-│       └── cost_learning/       learned cost on toys (soft-target / anchor arms)
+│   ├── flow_matching/
+│   │   ├── coupling/            v1/v2 coupling-pool study (toys)
+│   │   ├── headroom/            headroom beyond W2 OT: toys + CIFAR server script
+│   │   └── cost_learning/       learned cost on toys (soft-target / anchor arms)
+│   └── one_step/
+│       └── drifting_two_gaussians/  Gaussian -> two-Gaussian drifting toy (2-D)
 ├── benchmarks/                  frozen cross-method contract (PROTOCOL.md)
 ├── theory/                      CONVERGENCE_PROOF.typ, HierarchicalIOT.typ
 ├── reports/                     citable results; reports/README.md is the index
@@ -119,6 +122,20 @@ are configs, thin runners and analysis. `studies/flow_matching/README.md` is the
 
 Records keep their historical names under `out/records/flow_matching_coupling_v{1,2}/`,
 `out/flow_matching_headroom/` and `out/flow_matching_cost_learning/` (git-ignored).
+
+### `studies/one_step/`
+
+One-step generative methods: a generator is trained so that sampling is a **single forward pass**,
+with no ODE, no time variable and (for drifting) no coupling. The shared trainer is
+`src/flow_matching/trainers/drift/`; this is a separate axis from the coupling studies because
+there is no NFE sweep and no pair-based plan to compare.
+
+| subdirectory | question | report |
+|---|---|---|
+| `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
+
+Records are under `out/one_step/drifting_two_gaussians/` (git-ignored); the figure is
+`F15_drift_two_gaussians`.
 
 ### `benchmarks/`
 

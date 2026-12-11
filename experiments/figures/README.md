@@ -11,6 +11,7 @@ a record *and* matches the brief.
 ```bash
 MPLBACKEND=Agg .venv/bin/python -m experiments.figures.make_figures        # F2-F5
 MPLBACKEND=Agg .venv/bin/python -m experiments.figures.make_study_figures  # F6-F14
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.analyse --tag v1  # F15
 ```
 
 Layout:
@@ -23,6 +24,7 @@ Layout:
 | `metadata.py` | csv + caption writer, record loader, the `EXPECTED` check |
 | `make_figures.py` | F2–F5 (T1/T2 metric learning, SynthRAD, constraint generation) |
 | `make_study_figures.py` | F6–F14 (FAUST correspondence) |
+| `studies/one_step/drifting_two_gaussians/analyse.py` | F15 (one-step drifting toy) |
 
 No PDFs are produced. The brief's convention of a sibling `<name>.caption.md` is kept in content but placed
 in `metadata/`, so `out/` holds nothing but PNG files.
@@ -43,6 +45,7 @@ in `metadata/`, so `out/` holds nothing but PNG files.
 | F12 | five objectives on one hypothesis class | `out/faust_arms/` |
 | F13 | regional θ: do body parts want different weights? | `out/faust_regional/` |
 | F14 | wrong vertices drawn on the body of a held-out FAUST pair | `out/faust_error_points/` |
+| F15 | one-step drifting: Gaussian source to a two-Gaussian target, six training snapshots | `out/one_step/drifting_two_gaussians/` |
 
 ## The footer contract
 
