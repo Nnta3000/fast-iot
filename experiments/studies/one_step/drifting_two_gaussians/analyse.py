@@ -207,6 +207,12 @@ def main(argv: list[str] | None = None) -> int:
             "this figure is the Gaussian-source toy; rerun the study with "
             f"--source-init gaussian (record has {source_init!r})"
         )
+    field_kind = checkpoint_config.get("field_kind", "paper")
+    if field_kind != "paper":
+        raise FigureError(
+            "F15 is the paper-field toy; the score_x/score_z comparison uses "
+            f"field_compare.py (record has field_kind={field_kind!r})"
+        )
     centre = _as_float(target_cfg, "centre", name="target")
     base_sigma = _as_float(target_cfg, "base_sigma", name="target")
     noise = _as_float(target_cfg, "noise", name="target")

@@ -66,6 +66,73 @@ PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_g
 `experiments/figures/out/F15_drift_two_gaussians.png` and the metadata pair in
 `experiments/figures/metadata/`.
 
+## Field variants and the first isolated comparison
+
+`run.py --field` selects the drift field:
+
+| `--field` | field |
+| --- | --- |
+| `paper` (default) | Algorithm 2: Laplacian logits, one joint softmax, row/column normalization |
+| `score_x` | Gaussian score at the clean `x`, separate softmaxes, same-batch negatives, diagonal removed |
+| `score_z` | the same field evaluated at `z = x + sigma * epsilon` |
+
+The two score arms are deliberately identical in kernel, sigma, positive/negative normalization,
+negative batch and scale. The only difference is the evaluation point, so a difference in the
+result cannot come from a changed estimator. They return `sigma^2` times the score difference
+(the mean-shift scale); neither is the exact KL velocity. `paper` remains the default and is
+unaffected.
+
+```bash
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.run \
+  --field score_x --temperature 0.1 --steps 10000 --seeds 0 1 2 --tag field_x
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.run \
+  --field score_z --temperature 0.1 --steps 10000 --seeds 0 1 2 --tag field_z
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.field_compare \
+  --tag-x field_x --tag-z field_z --seed 0
+```
+
+`field_compare.py` writes `field_compare/field_x_vs_z.png` and a CSV table under the git-ignored
+run directory, prints paired metrics, and probes both fields directly on the step-0 and final
+generated batches with the same positives and negatives. It is a study-local diagnostic, not a
+paper figure and not an F-number.
+
+### First field-comparison result
+
+Three seeds, 10 000 steps, `sigma=0.1`, the same target, identity features, separate softmaxes,
+same-batch negatives and diagonal removal. The only config difference is `field_kind`.
+
+| metric | `score_x` | `score_z` | paired delta (`z - x`) |
+| --- | ---: | ---: | ---: |
+| energy distance | 0.01879 ± 0.02645 | 0.00898 ± 0.01340 | −0.00981 ± 0.03381 |
+| energy floor | 0.00127 ± 0.00045 | 0.00127 ± 0.00045 | 0 |
+| mode-weight error | 0.04207 ± 0.04602 | 0.02979 ± 0.02012 | −0.01229 ± 0.04928 |
+| within-mode std | 0.41837 ± 0.00853 | 0.41334 ± 0.00110 | −0.00503 ± 0.00936 |
+| final loss | 0.00818 ± 0.00229 | 0.00873 ± 0.00231 | +0.00056 ± 0.00123 |
+| train seconds | 15.63 ± 0.18 | 16.44 ± 0.48 | +0.81 ± 0.44 |
+
+Direct probe on the **same** `x`, positives and negatives, with only the evaluation point changed:
+
+| snapshot | norm Vx | norm Vz | norm Vz-Vx | relative | cosine |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| step 0 | 0.3871 | 0.3882 | 0.1416 | 36.6 % | 0.7629 |
+| step 10 000 | 0.0371 | 0.0403 | 0.0357 | 96.1 % | 0.3552 |
+
+The field probe shows the two definitions are genuinely different: at initialization the fields
+differ by 36.6 % in norm with cosine 0.763. At 10 000 steps both fields are small, so the 96.1 %
+relative difference is 0.036 in absolute norm, not a large field.
+
+On this target the trained distributions are **not distinguishable beyond seed noise**: the
+paired energy-distance delta is −0.0098 ± 0.0338, the sign changes across seeds (seed 0: `z`
+worse; seeds 1 and 2: `z` better), and the mode-weight and width deltas have standard deviations
+larger than their means. `score_z` has lower across-seed variance in this sample, but three seeds
+cannot establish that. The visual is
+`experiments/out/one_step/drifting_two_gaussians/field_compare/field_x_vs_z.png`; it shows both
+arms reaching the two modes, with no visible separation between the rows.
+
+This is a null result for the two-Gaussian target at `sigma=0.1`. The natural next test is a
+non-Gaussian target (two-moons or checkerboard) and/or a larger `sigma`; tuning this run further
+would not answer the field question.
+
 ## Results
 
 Each row is one seed; the floor columns are independent target-to-target draws with the same
@@ -123,7 +190,8 @@ training-batch mean squared drift at that step, not an average over the run.
 | path | what it is |
 | --- | --- |
 | `run.py` | driver: target, generator, trainer, snapshots and records |
-| `analyse.py` | figure and metadata builder |
+| `analyse.py` | F15 figure and metadata builder |
+| `field_compare.py` | study-local `score_x` vs `score_z` table, field probe and visual |
 | `experiments/figures/out/F15_drift_two_gaussians.png` | the figure (git-ignored) |
 | `experiments/figures/metadata/F15_drift_two_gaussians.{csv,caption.md}` | plotted points and caption |
 | `src/flow_matching/trainers/drift/` | `DriftTrainer`, the kernel field and identity features |

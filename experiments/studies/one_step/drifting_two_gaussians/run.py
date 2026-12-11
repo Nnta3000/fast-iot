@@ -35,7 +35,12 @@ import torch
 from torch import Tensor, nn
 
 from experiments.records import RunLog, RunRecord, write_records
-from flow_matching.config import DatasetSpec, DriftTrainerConfig, ModelConfig
+from flow_matching.config import (
+    DRIFT_FIELD_KINDS,
+    DatasetSpec,
+    DriftTrainerConfig,
+    ModelConfig,
+)
 from flow_matching.contracts import TrainStats
 from flow_matching.data import build_dataset
 from flow_matching.metrics import EnergyDistance, SlicedW2
@@ -58,7 +63,7 @@ N_POS: int = 256
 HIDDEN: int = 128
 DEPTH: int = 3
 LR: float = 1e-3
-TEMPERATURES: tuple[float, ...] = (0.1,)
+TEMPERATURE: float = 0.1
 DEFAULT_STEPS: int = 10_000
 LOG_EVERY: int = 100
 SNAPSHOT_STEPS: tuple[int, ...] = (0, 100, 500, 1000, 2500, 10_000)
@@ -217,6 +222,8 @@ def _run_seed(
     *,
     steps: int,
     source_init: str,
+    field_kind: str,
+    temperature: float,
     device: str,
     out_dir: Path,
     log: RunLog,
@@ -243,7 +250,8 @@ def _run_seed(
         lr=LR,
         batch_size=BATCH,
         n_pos=N_POS,
-        temperatures=TEMPERATURES,
+        temperatures=(float(temperature),),
+        field_kind=field_kind,
         log_every=LOG_EVERY,
         ema_decay=0.999,
     )
@@ -329,6 +337,7 @@ def _run_seed(
             "model": asdict(ModelConfig(kind="mlp", hidden=HIDDEN, depth=DEPTH, time_features=0)),
             "trainer": asdict(config),
             "source_init": source_init,
+            "field_kind": field_kind,
             "steps": int(steps),
             "snapshot_steps": list(snapshots.steps),
             "snapshot_samples": int(SNAPSHOT_SAMPLES),
@@ -349,24 +358,31 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--tag", default="v1")
     parser.add_argument("--source-init", choices=("gaussian", "random"), default="gaussian")
+    parser.add_argument("--field", choices=sorted(DRIFT_FIELD_KINDS), default="paper")
+    parser.add_argument("--temperature", type=float, default=TEMPERATURE)
     parser.add_argument("--device", default="auto")
     args = parser.parse_args(argv)
 
     if args.steps < 0:
         raise SystemExit(f"--steps must be >= 0, got {args.steps}")
+    if args.temperature <= 0.0:
+        raise SystemExit(f"--temperature must be > 0, got {args.temperature}")
     out_dir = OUT / args.tag
     out_dir.mkdir(parents=True, exist_ok=True)
     log = RunLog(out_dir / "run.log")
     try:
         log.line(
             f"one-step drifting: target {TARGET_KIND}:{TARGET_MODES}, "
-            f"source_init={args.source_init}, steps={args.steps}, seeds={args.seeds}"
+            f"source_init={args.source_init}, field={args.field}, "
+            f"temperature={args.temperature:g}, steps={args.steps}, seeds={args.seeds}"
         )
         records = [
             _run_seed(
                 int(seed),
                 steps=int(args.steps),
                 source_init=args.source_init,
+                field_kind=args.field,
+                temperature=float(args.temperature),
                 device=args.device,
                 out_dir=out_dir,
                 log=log,
@@ -383,6 +399,7 @@ def main(argv: list[str] | None = None) -> int:
                 ),
                 "method": (
                     "DriftTrainer, kernel field in identity feature space, one forward pass; "
+                    f"field_kind={args.field}, temperature={args.temperature:g}; "
                     "a residual MLP whose output layer is zero at initialization gives the "
                     "Gaussian source"
                 ),
