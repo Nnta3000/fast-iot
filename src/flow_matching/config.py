@@ -13,6 +13,8 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
+from typing import Literal
+
 from .contracts import DatasetSpec, SAMPLERS, SamplerName
 
 MODEL_KINDS = frozenset({"mlp", "dit"})
@@ -30,7 +32,6 @@ COUPLING_KINDS = frozenset(
     }
 )
 TRAINER_KINDS = frozenset({"flow_matching", "cfm", "weighted_cfm", "learned_cost", "drift"})
-DRIFT_FIELD_KINDS = frozenset({"paper", "score_x", "score_z"})
 METRIC_KINDS = frozenset({"sliced_w2", "energy", "exact_w2", "straightness", "fid"})
 PLAN_SOLVERS = frozenset({"emd", "sinkhorn"})
 ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
@@ -38,7 +39,7 @@ ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
 ModelKind = str
 CouplingKind = str
 TrainerKind = str
-DriftFieldKind = str
+DriftNormalization = Literal["joint", "separate"]
 MetricKind = str
 PlanSolver = str
 
@@ -181,44 +182,103 @@ class LearnedCostTrainerConfig(CFMTrainerConfig):
 
 
 @dataclass(frozen=True)
-class DriftTrainerConfig(TrainerConfig):
-    """One-step drifting trainer: kernel temperatures, positives and field kind.
+class FieldConfig:
+    """Base config for a drift field.
 
-    EN: The generated batch is the negative set; `n_pos` real samples are drawn each step.
-    `field_kind="paper"` is the current Algorithm 2 field. `"score_x"` and `"score_z"` are the
-    isolated Gaussian score-field comparison; they require one temperature and use separate
-    softmaxes with same-batch negatives and diagonal removal. Feature extraction is identity in
-    the first package slice; a pretrained encoder can be injected later without changing this
-    config's trainer contract.
-    CN: 生成批次是负样本；每步抽取 `n_pos` 个真实正样本。`field_kind="paper"` 是当前 Algorithm 2 场；
-    `"score_x"` 与 `"score_z"` 是隔离的高斯分数场比较，要求一个温度，并使用分离 softmax、同批负样本
-    与对角线去除。首个包内版本使用恒等特征；预训练编码器后续注入，不改变训练器契约。
+    EN: A field is a frozen object with its own estimator parameters. The subclasses below carry
+    the kernel and normalization choices; `DriftTrainerConfig` holds one of them and the trainer
+    builds or receives the corresponding `DriftField`.
+    CN: 漂移场是带自身估计参数的冻结对象。下面的子类保存核与归一化选择；`DriftTrainerConfig`
+    持有其中一个配置，训练器据此构建或接收对应的 `DriftField`。
     """
 
-    kind: TrainerKind = "drift"
+    kind: str = "field"
+
+
+@dataclass(frozen=True)
+class LaplacianDriftConfig(FieldConfig):
+    """Laplacian kernel drift: `joint` is Algorithm 2, `separate` is the mean-shift formula.
+
+    EN: `temperatures` may contain several scales; they are summed by a `SumDriftField`. The
+    `joint` normalization is the paper's joint softmax over positives and negatives with
+    row/column normalization; `separate` uses one softmax per side and the population mean-shift
+    form.
+    CN: `temperatures` 可包含多个尺度，由 `SumDriftField` 求和。`joint` 是论文 Algorithm 2 的
+    正负联合 softmax 与行/列归一化；`separate` 是每侧独立 softmax 的均值漂移公式。
+    """
+
+    kind: str = "laplacian"
     temperatures: tuple[float, ...] = (0.05,)
-    n_pos: int = 64
-    feature_kind: str = "identity"
-    field_kind: DriftFieldKind = "paper"
+    normalization: DriftNormalization = "joint"
 
     def __post_init__(self) -> None:
-        super().__post_init__()
+        if self.kind != "laplacian":
+            raise ValueError(f"kind must be 'laplacian', got {self.kind!r}")
         if not isinstance(self.temperatures, tuple):
             raise TypeError("temperatures must be a tuple; the config loader normalises YAML lists")
         if not self.temperatures or any(value <= 0 for value in self.temperatures):
             raise ValueError("temperatures must be a non-empty tuple of positive floats")
+        if self.normalization not in ("joint", "separate"):
+            raise ValueError(
+                f"normalization must be 'joint' or 'separate', got {self.normalization!r}"
+            )
+
+
+@dataclass(frozen=True)
+class GaussianDriftConfig(FieldConfig):
+    """Gaussian score field; `noised` evaluates the score at `z = x + sigma * epsilon`.
+
+    EN: Both variants use the Gaussian kernel, separate positive/negative softmaxes, same-batch
+    negatives and diagonal removal. `noised=False` is the clean mean-shift / score difference at
+    `x`; `noised=True` is the score at the noised point, i.e. the KL-smoothed field. The field
+    returns `sigma^2` times the score difference.
+    CN: 两个变体都使用高斯核、分离的正负 softmax、同批负样本与对角线去除。`noised=False` 是 `x`
+    处的干净均值漂移/分数差；`noised=True` 是在加噪点处的分数，即 KL 平滑场。场返回 `sigma^2`
+    乘分数差。
+    """
+
+    kind: str = "gaussian"
+    sigma: float = 0.05
+    noised: bool = False
+
+    def __post_init__(self) -> None:
+        if self.kind != "gaussian":
+            raise ValueError(f"kind must be 'gaussian', got {self.kind!r}")
+        if isinstance(self.sigma, bool) or not isinstance(self.sigma, (int, float)):
+            raise TypeError(f"sigma must be a number, got {self.sigma!r}")
+        if float(self.sigma) <= 0.0:
+            raise ValueError(f"sigma must be > 0, got {self.sigma}")
+        if not isinstance(self.noised, bool):
+            raise TypeError(f"noised must be a bool, got {self.noised!r}")
+
+
+@dataclass(frozen=True)
+class DriftTrainerConfig(TrainerConfig):
+    """One-step drifting trainer: positive samples, feature kind and a field config.
+
+    EN: The generated batch is the negative set; `n_pos` real samples are drawn each step.
+    `field_config` selects the drift field class; feature extraction is identity in the first
+    package slice. A pretrained encoder can be injected later without changing this trainer
+    contract.
+    CN: 生成批次是负样本；每步抽取 `n_pos` 个真实正样本。`field_config` 选择漂移场类；首个包内版本
+    使用恒等特征。预训练编码器后续注入，不改变训练器契约。
+    """
+
+    kind: TrainerKind = "drift"
+    n_pos: int = 64
+    feature_kind: str = "identity"
+    field_config: FieldConfig = field(default_factory=LaplacianDriftConfig)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
         if self.n_pos < 1:
             raise ValueError("n_pos must be >= 1")
         if self.feature_kind != "identity":
             raise ValueError(f"unknown feature_kind {self.feature_kind!r}; known: ['identity']")
-        if self.field_kind not in DRIFT_FIELD_KINDS:
-            raise ValueError(
-                f"unknown field_kind {self.field_kind!r}; known: {sorted(DRIFT_FIELD_KINDS)}"
-            )
-        if self.field_kind != "paper" and len(self.temperatures) != 1:
-            raise ValueError(
-                "the score_x and score_z fields use one Gaussian bandwidth/noise scale; "
-                f"got temperatures={self.temperatures}"
+        if not isinstance(self.field_config, FieldConfig):
+            raise TypeError(
+                "field_config must be a FieldConfig, got "
+                f"{type(self.field_config).__name__}"
             )
 
 

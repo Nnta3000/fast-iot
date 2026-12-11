@@ -31,7 +31,7 @@ from ..base import (
     total_grad_norm,
 )
 from .features import build_feature_extractor
-from .field import compute_drift_multi, compute_score_drift
+from .field import DriftField, build_drift_field
 
 __all__ = ["DriftTrainer"]
 
@@ -40,10 +40,12 @@ class DriftTrainer:
     """Train a one-step generator with the kernel drifting loss.
 
     EN: The generated batch is the negative set; `config.n_pos` real samples are drawn from
-    `Dataset` each step. The feature extractor is frozen in this package slice; identity is the
-    default. The loss is computed per feature tensor and summed.
-    CN: 生成批次是负样本；每步从 `Dataset` 抽 `config.n_pos` 个真实正样本。本包内特征提取器冻结，默认恒等；
-    每个特征张量单独计算损失并求和。
+    `Dataset` each step. The drift field is built from `config.field_config`, or injected as a
+    `DriftField` for tests and alternate estimators. The feature extractor is frozen in this
+    package slice; identity is the default. The loss is computed per feature tensor and summed.
+    CN: 生成批次是负样本；每步从 `Dataset` 抽 `config.n_pos` 个真实正样本。漂移场由
+    `config.field_config` 构建，或作为 `DriftField` 注入用于测试/替代估计器。本包内特征提取器冻结，
+    默认恒等；每个特征张量单独计算损失并求和。
     """
 
     model: nn.Module
@@ -54,6 +56,7 @@ class DriftTrainer:
         config: DriftTrainerConfig,
         *,
         feature_extractor: FeatureExtractor | None = None,
+        field: DriftField | None = None,
         device: str = "auto",
     ) -> None:
         self.model = require_trainable(model, name="model")
@@ -63,6 +66,7 @@ class DriftTrainer:
         self.feature_extractor = feature_extractor or build_feature_extractor(config.feature_kind)
         if isinstance(self.feature_extractor, nn.Module):
             self.feature_extractor.to(self.device).eval().requires_grad_(False)
+        self.field = field if field is not None else build_drift_field(config.field_config)
         self.optimiser = torch.optim.Adam(self.model.parameters(), lr=config.lr)
         self.ema = EMA(self.model, config.ema_decay)
         self._step = 0
@@ -137,37 +141,12 @@ class DriftTrainer:
                         f"{tuple(current.shape)}, {tuple(pos.shape)}, {tuple(neg.shape)}"
                     )
                 with torch.no_grad():
-                    if self.config.field_kind == "paper":
-                        drift = compute_drift_multi(
-                            current.detach(),
-                            pos,
-                            neg,
-                            temperatures=self.config.temperatures,
-                            ignore_self=True,
-                        )
-                    else:
-                        temperature = float(self.config.temperatures[0])
-                        if self.config.field_kind == "score_z":
-                            noise = torch.randn(
-                                current.shape,
-                                generator=field_generator,
-                                device=current.device,
-                                dtype=current.dtype,
-                            )
-                            z = current.detach() + temperature * noise
-                        elif self.config.field_kind == "score_x":
-                            z = current.detach()
-                        else:  # pragma: no cover - DriftTrainerConfig validates the value
-                            raise RuntimeError(
-                                f"unknown field_kind {self.config.field_kind!r}"
-                            )
-                        drift = compute_score_drift(
-                            z,
-                            pos,
-                            neg,
-                            temperature=temperature,
-                            ignore_self=True,
-                        )
+                    drift = self.field(
+                        current.detach(),
+                        pos,
+                        neg,
+                        generator=field_generator,
+                    )
                 target = (current.detach() + drift).detach()
                 loss = loss + ((current - target) ** 2).mean()
                 drift_sq = drift_sq + drift.square().mean()

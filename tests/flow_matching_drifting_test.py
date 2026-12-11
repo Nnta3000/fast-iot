@@ -14,17 +14,42 @@ import torch
 from flow_matching.config import (
     DatasetSpec,
     DriftTrainerConfig,
+    GaussianDriftConfig,
+    LaplacianDriftConfig,
     ModelConfig,
 )
 from flow_matching.data import build_dataset
 from flow_matching.models import build_generator
 from flow_matching.trainers import DriftTrainer, build_trainer
-from flow_matching.trainers.drift import compute_drift, compute_drift_multi, compute_score_drift
+from flow_matching.trainers.drift import (
+    GaussianDriftField,
+    LaplacianDriftField,
+    SumDriftField,
+    build_drift_field,
+    compute_drift,
+    compute_drift_multi,
+    compute_laplacian_separate,
+    compute_score_drift,
+)
 
 
 def _generator(dim: int = 2) -> torch.nn.Module:
     """EN: a small MLP generator. CN: 小型 MLP 生成器。"""
     return build_generator(ModelConfig(kind="mlp", hidden=16, depth=2), dim=dim)
+
+
+class _ZeroField:
+    """A fake field for testing trainer injection."""
+
+    def __call__(
+        self,
+        x: torch.Tensor,
+        y_pos: torch.Tensor,
+        y_neg: torch.Tensor,
+        *,
+        generator: torch.Generator | None = None,
+    ) -> torch.Tensor:
+        return torch.zeros_like(x)
 
 
 def test_drift_is_anti_symmetric_and_zero_on_matching_sets() -> None:
@@ -37,6 +62,23 @@ def test_drift_is_anti_symmetric_and_zero_on_matching_sets() -> None:
     reverse = compute_drift(x, negative, positive, temperature=0.2)
     assert torch.allclose(forward, -reverse, atol=1e-6)
     zero = compute_drift(x, positive, positive, temperature=0.2)
+    assert torch.allclose(zero, torch.zeros_like(zero), atol=1e-6)
+
+
+def test_separate_laplacian_field_is_anti_symmetric_and_zero_on_matching_sets() -> None:
+    """EN: the separate-normalizer Laplacian field is anti-symmetric and zero on p = q.
+    CN: 分离归一化的 Laplacian 场反对称，且 p = q 时为零。"""
+    x = torch.randn(6, 3)
+    positive = torch.randn(7, 3)
+    negative = torch.randn(5, 3)
+    forward = compute_laplacian_separate(
+        x, positive, negative, temperature=0.2
+    )
+    reverse = compute_laplacian_separate(
+        x, negative, positive, temperature=0.2
+    )
+    assert torch.allclose(forward, -reverse, atol=1e-6)
+    zero = compute_laplacian_separate(x, positive, positive, temperature=0.2)
     assert torch.allclose(zero, torch.zeros_like(zero), atol=1e-6)
 
 
@@ -97,20 +139,19 @@ def test_score_field_removes_the_matching_negative() -> None:
     assert torch.isfinite(with_self).all()
 
 
-@pytest.mark.parametrize("field_kind", ["score_x", "score_z"])
-def test_drift_trainer_score_field_one_step(field_kind: str) -> None:
-    """EN: both score-field variants train one finite step and sample.
-    CN: 两个分数场变体都能完成一步有限训练并采样。"""
+@pytest.mark.parametrize("noised", [False, True])
+def test_drift_trainer_gaussian_field_one_step(noised: bool) -> None:
+    """EN: both Gaussian-field variants train one finite step and sample.
+    CN: 两个高斯场变体都能完成一步有限训练并采样。"""
     dataset = build_dataset(
         DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
     )
     config = DriftTrainerConfig(
         batch_size=8,
         n_pos=8,
-        temperatures=(0.2,),
         log_every=1,
         lr=1e-2,
-        field_kind=field_kind,
+        field_config=GaussianDriftConfig(sigma=0.2, noised=noised),
     )
     trainer = DriftTrainer(_generator(), config, device="cpu")
     result = trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
@@ -120,13 +161,61 @@ def test_drift_trainer_score_field_one_step(field_kind: str) -> None:
     assert np.all(np.isfinite(samples))
 
 
-def test_drift_config_validates_score_fields() -> None:
-    """EN: score fields use one bandwidth and a known field kind.
-    CN: 分数场只接受一个带宽，且 field_kind 必须已知。"""
-    with pytest.raises(ValueError, match="one Gaussian bandwidth"):
-        DriftTrainerConfig(field_kind="score_x", temperatures=(0.1, 0.2))
-    with pytest.raises(ValueError, match="field_kind"):
-        DriftTrainerConfig(field_kind="unknown")
+def test_field_configs_validate_their_parameters() -> None:
+    """EN: each field config owns its parameters and rejects invalid values.
+    CN: 每个场配置拥有自己的参数并拒绝非法值。"""
+    with pytest.raises(ValueError, match="sigma must be > 0"):
+        GaussianDriftConfig(sigma=0.0)
+    with pytest.raises(TypeError, match="noised"):
+        GaussianDriftConfig(noised="yes")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="normalization"):
+        LaplacianDriftConfig(normalization="bad")  # type: ignore[arg-type]
+    assert isinstance(
+        DriftTrainerConfig(field_config=GaussianDriftConfig(sigma=0.2)).field_config,
+        GaussianDriftConfig,
+    )
+
+
+def test_build_drift_field_maps_configs_to_classes() -> None:
+    """EN: the factory maps each config to its field class; multiple temperatures become a sum.
+    CN: 工厂把每个配置映射到场类；多温度变成求和场。"""
+    single = build_drift_field(LaplacianDriftConfig(temperatures=(0.1,)))
+    assert isinstance(single, LaplacianDriftField)
+    multi = build_drift_field(LaplacianDriftConfig(temperatures=(0.1, 0.2)))
+    assert isinstance(multi, SumDriftField)
+    clean = build_drift_field(GaussianDriftConfig(sigma=0.1, noised=False))
+    assert isinstance(clean, GaussianDriftField)
+    assert clean.noised is False
+    noised = build_drift_field(GaussianDriftConfig(sigma=0.1, noised=True))
+    assert isinstance(noised, GaussianDriftField)
+    assert noised.noised is True
+
+
+def test_laplacian_field_joint_matches_the_function() -> None:
+    """EN: the joint class is the existing function; separate normalization is finite.
+    CN: joint 类就是既有函数；separate 归一化结果有限。"""
+    x = torch.randn(8, 2)
+    positive = torch.randn(7, 2)
+    negative = torch.randn(8, 2)
+    field = LaplacianDriftField(temperature=0.2, normalization="joint")
+    expected = compute_drift(
+        x, positive, negative, temperature=0.2, ignore_self=True
+    )
+    torch.testing.assert_close(field(x, positive, negative), expected)
+    separate = LaplacianDriftField(temperature=0.2, normalization="separate")
+    separate_expected = compute_laplacian_separate(
+        x, positive, negative, temperature=0.2, ignore_self=True
+    )
+    torch.testing.assert_close(separate(x, positive, negative), separate_expected)
+
+
+def test_gaussian_noised_field_needs_a_generator() -> None:
+    """EN: the noised Gaussian field cannot draw z without a generator.
+    CN: 加噪高斯场没有 generator 时无法抽取 z。"""
+    x = torch.randn(4, 2)
+    positive = torch.randn(4, 2)
+    with pytest.raises(ValueError, match="Generator"):
+        GaussianDriftField(sigma=0.2, noised=True)(x, positive, x)
 
 
 def test_drift_trainer_one_step() -> None:
@@ -136,7 +225,7 @@ def test_drift_trainer_one_step() -> None:
         DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
     )
     config = DriftTrainerConfig(
-        batch_size=8, n_pos=8, temperatures=(0.2,), log_every=1, lr=1e-2
+        batch_size=8, n_pos=8, field_config=LaplacianDriftConfig(temperatures=(0.2,)), log_every=1, lr=1e-2
     )
     trainer = DriftTrainer(_generator(), config, device="cpu")
     result = trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
@@ -147,13 +236,33 @@ def test_drift_trainer_one_step() -> None:
     assert np.all(np.isfinite(samples))
 
 
+def test_drift_trainer_accepts_an_injected_field() -> None:
+    """EN: the trainer calls an injected DriftField instead of building one from config.
+    CN: 训练器调用注入的 DriftField，而不是从配置构建。"""
+    dataset = build_dataset(
+        DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
+    )
+    config = DriftTrainerConfig(
+        batch_size=8,
+        n_pos=8,
+        field_config=LaplacianDriftConfig(temperatures=(0.2,)),
+        log_every=1,
+        lr=1e-2,
+    )
+    trainer = DriftTrainer(
+        _generator(), config, field=_ZeroField(), device="cpu"
+    )
+    result = trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
+    assert result.final_loss == 0.0
+
+
 def test_drift_sample_uses_the_evaluation_ema() -> None:
     """EN: sampling reads the EMA, not the raw model that generated the negatives.
     CN: 采样读取 EMA，而不是生成负样本的原始模型。"""
     dataset = build_dataset(
         DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
     )
-    config = DriftTrainerConfig(batch_size=8, n_pos=8, temperatures=(0.2,), log_every=1)
+    config = DriftTrainerConfig(batch_size=8, n_pos=8, field_config=LaplacianDriftConfig(temperatures=(0.2,)), log_every=1)
     trainer = DriftTrainer(_generator(), config, device="cpu")
     trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
     before = trainer.sample(5, seed=3)
@@ -190,6 +299,22 @@ def test_drift_factory_and_generator_shape() -> None:
             device="cpu",
             cost_model=torch.nn.Linear(3, 3),
         )
+
+
+def test_hydra_field_config_is_converted() -> None:
+    """EN: the config loader turns a nested field mapping into the frozen subclass.
+    CN: 配置加载器把嵌套场映射转换成冻结子类。"""
+    from flow_matching.hydra_config import _trainer_from_raw
+
+    trainer = _trainer_from_raw(
+        {
+            "kind": "drift",
+            "field_config": {"kind": "gaussian", "sigma": 0.2, "noised": True},
+        }
+    )
+    assert isinstance(trainer, DriftTrainerConfig)
+    assert isinstance(trainer.field_config, GaussianDriftConfig)
+    assert trainer.field_config.noised is True
 
 
 def test_drift_arm_dry_run() -> None:

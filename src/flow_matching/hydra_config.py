@@ -19,8 +19,11 @@ from .config import (
     CFMTrainerConfig,
     CouplingConfig,
     DriftTrainerConfig,
+    FieldConfig,
     FlowMatchingTrainerConfig,
     ExperimentSpec,
+    GaussianDriftConfig,
+    LaplacianDriftConfig,
     LearnedCostTrainerConfig,
     MetricConfig,
     ModelConfig,
@@ -66,6 +69,23 @@ def _as_mapping(value: object, *, name: str) -> Mapping[str, object]:
     return result
 
 
+def _field_config_from_raw(value: object) -> FieldConfig:
+    """Build a frozen field config from a Hydra/YAML mapping."""
+    if isinstance(value, FieldConfig):
+        return value
+    raw = _as_mapping(value, name="trainer.field_config")
+    values = dict(raw)
+    temperatures = values.get("temperatures")
+    if isinstance(temperatures, list):
+        values["temperatures"] = tuple(temperatures)
+    kind = values.get("kind", "laplacian")
+    if kind == "laplacian":
+        return LaplacianDriftConfig(**values)  # type: ignore[arg-type]
+    if kind == "gaussian":
+        return GaussianDriftConfig(**values)  # type: ignore[arg-type]
+    raise ValueError(f"unknown field kind {kind!r}")
+
+
 def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
     """Build the concrete trainer config selected by `kind`."""
     values = dict(raw)
@@ -78,6 +98,9 @@ def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
     if kind == "flow_matching":
         return FlowMatchingTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "drift":
+        field_raw = values.get("field_config")
+        if field_raw is not None:
+            values["field_config"] = _field_config_from_raw(field_raw)
         return DriftTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "weighted_cfm":
         return WeightedCFMTrainerConfig(**values)  # type: ignore[arg-type]

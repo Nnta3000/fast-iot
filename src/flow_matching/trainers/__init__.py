@@ -30,17 +30,29 @@ from .base import (
     sample_flow,
     save_checkpoint,
 )
-from .drift import DriftTrainer
+from .drift import (
+    DriftField,
+    DriftTrainer,
+    GaussianDriftField,
+    LaplacianDriftField,
+    SumDriftField,
+    build_drift_field,
+)
 from .flow_matching import CFMTrainer, LearnedCostTrainer, WeightedCFMTrainer
 
 __all__ = [
     "CHECKPOINT_NAME",
     "CFMTrainer",
     "CheckpointState",
+    "DriftField",
     "DriftTrainer",
     "EMA",
+    "GaussianDriftField",
+    "LaplacianDriftField",
     "LearnedCostTrainer",
+    "SumDriftField",
     "WeightedCFMTrainer",
+    "build_drift_field",
     "build_trainer",
     "cfm_loss",
     "cfm_target",

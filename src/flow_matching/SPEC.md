@@ -160,15 +160,16 @@ Rules:
 - `trainers/drift/DriftTrainer`: one-step generator, generated batch as negatives, `n_pos` real
   positives, kernel drifting field in feature space, `MSE(x, sg(x+V))`, one forward pass at
   sampling. Sampling reads the evaluation EMA, not the raw model that produced the negatives.
-  `DriftTrainerConfig` has temperatures, `n_pos` and `field_kind`; the first slice uses identity
-  features. It does not consume a coupling.
-- `field_kind="paper"` is the current Algorithm 2 field: Laplacian logits, one joint softmax over
-  positives and negatives, and row/column normalization.
-- `field_kind="score_x"` and `"score_z"` are the isolated score-field comparison. Both use a
-  Gaussian kernel, separate positive/negative softmaxes, same-batch negatives and diagonal
-  removal; the only difference is whether the score is evaluated at the clean `x` or at
-  `z = x + sigma * epsilon`. They return `sigma^2` times the score difference (the mean-shift
-  scale), not the exact KL velocity; the comparison keeps that scale fixed across both arms.
+  `DriftTrainerConfig` has `n_pos`, `feature_kind` and a frozen `field_config`; the trainer builds
+  the field from it or accepts an injected `DriftField`. It does not consume a coupling.
+- `LaplacianDriftField(temperature, normalization)` is the Laplacian kernel field.
+  `normalization="joint"` is Algorithm 2 (joint softmax, row/column normalization);
+  `"separate"` is the population mean-shift with one softmax per side. A
+  `LaplacianDriftConfig` with several temperatures becomes a `SumDriftField`.
+- `GaussianDriftField(sigma, noised)` uses the Gaussian kernel, separate positive/negative
+  softmaxes, same-batch negatives and diagonal removal. `noised=False` evaluates the clean score
+  at `x`; `noised=True` evaluates it at `z = x + sigma * epsilon`. Both return `sigma^2` times
+  the score difference (the mean-shift scale), not the exact KL velocity.
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.
 - `LearnedCostTrainer`: two optimisers (velocity + cost), differentiable plan from
   `couplings.learned.sinkhorn_plan_torch`; the cost network is injected at construction
