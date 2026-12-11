@@ -18,6 +18,8 @@ from .config import (
     Arm,
     CFMTrainerConfig,
     CouplingConfig,
+    DriftTrainerConfig,
+    FlowMatchingTrainerConfig,
     ExperimentSpec,
     LearnedCostTrainerConfig,
     MetricConfig,
@@ -73,6 +75,10 @@ def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
     kind = values.get("kind", "cfm")
     if kind == "cfm":
         return CFMTrainerConfig(**values)  # type: ignore[arg-type]
+    if kind == "flow_matching":
+        return FlowMatchingTrainerConfig(**values)  # type: ignore[arg-type]
+    if kind == "drift":
+        return DriftTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "weighted_cfm":
         return WeightedCFMTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "learned_cost":
@@ -90,7 +96,7 @@ def register_configs() -> None:
         ("fm/dataset", DatasetSpec),
         ("fm/model", ModelConfig),
         ("fm/coupling", CouplingConfig),
-        ("fm/trainer", TrainerConfig),
+        ("fm/trainer", FlowMatchingTrainerConfig),
         ("fm/metric", MetricConfig),
         ("fm/arm", Arm),
         ("fm/experiment", ExperimentSpec),
@@ -120,7 +126,8 @@ def _to_experiment(config: DictConfig | Mapping[str, object]) -> ExperimentSpec:
         arm = _as_mapping(item, name="arm")
         dataset_raw = _as_mapping(arm.get("dataset"), name="arm.dataset")
         model_raw = _as_mapping(arm.get("model", {}), name="arm.model")
-        coupling_raw = _as_mapping(arm.get("coupling", {}), name="arm.coupling")
+        coupling_value = arm.get("coupling")
+        coupling = None if coupling_value is None else CouplingConfig(**dict(_as_mapping(coupling_value, name="arm.coupling")))  # type: ignore[arg-type]
         trainer_raw = _as_mapping(arm.get("trainer", {}), name="arm.trainer")
         metrics_raw = arm.get("metrics", [{}])
         if not isinstance(metrics_raw, list):
@@ -131,7 +138,7 @@ def _to_experiment(config: DictConfig | Mapping[str, object]) -> ExperimentSpec:
                 name=_as_str(arm["name"], name="arm.name"),
                 dataset=DatasetSpec(**dict(dataset_raw)),  # type: ignore[arg-type]
                 model=ModelConfig(**dict(model_raw)),  # type: ignore[arg-type]
-                coupling=CouplingConfig(**dict(coupling_raw)),  # type: ignore[arg-type]
+                coupling=coupling,
                 trainer=_trainer_from_raw(trainer_raw),
                 metrics=tuple(MetricConfig(**dict(_as_mapping(metric, name="metric"))) for metric in metrics_raw),  # type: ignore[arg-type]
                 overrides={key: _as_str(value, name="override") for key, value in overrides_raw.items()},

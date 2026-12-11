@@ -1,0 +1,123 @@
+"""Tests for the one-step drifting trainer and field.
+
+EN: These tests cover the package seam, not a toy study: the anti-symmetric field, a finite
+one-step training step, the one-step sampler and the factory.
+CN: 这些测试覆盖包接缝，不是 toy 研究：反对称场、有限的一步训练、一步采样与工厂。
+"""
+
+from __future__ import annotations
+
+import numpy as np
+import pytest
+import torch
+
+from flow_matching.config import (
+    DatasetSpec,
+    DriftTrainerConfig,
+    ModelConfig,
+)
+from flow_matching.data import build_dataset
+from flow_matching.models import build_generator
+from flow_matching.trainers import DriftTrainer, build_trainer
+from flow_matching.trainers.drift import compute_drift, compute_drift_multi
+
+
+def _generator(dim: int = 2) -> torch.nn.Module:
+    """EN: a small MLP generator. CN: 小型 MLP 生成器。"""
+    return build_generator(ModelConfig(kind="mlp", hidden=16, depth=2), dim=dim)
+
+
+def test_drift_is_anti_symmetric_and_zero_on_matching_sets() -> None:
+    """EN: V(p,q) = -V(q,p), and V=0 when the positive and negative sets are identical.
+    CN: V(p,q) = -V(q,p)，正负集合相同时 V=0。"""
+    x = torch.randn(5, 3)
+    positive = torch.randn(7, 3)
+    negative = torch.randn(4, 3)
+    forward = compute_drift(x, positive, negative, temperature=0.2)
+    reverse = compute_drift(x, negative, positive, temperature=0.2)
+    assert torch.allclose(forward, -reverse, atol=1e-6)
+    zero = compute_drift(x, positive, positive, temperature=0.2)
+    assert torch.allclose(zero, torch.zeros_like(zero), atol=1e-6)
+
+
+def test_drift_multi_sums_temperatures() -> None:
+    """EN: the multi-temperature field is the sum of the individual fields.
+    CN: 多温度场是各单独场之和。"""
+    x = torch.randn(4, 2)
+    positive = torch.randn(6, 2)
+    negative = torch.randn(3, 2)
+    values = compute_drift_multi(x, positive, negative, temperatures=(0.05, 0.2))
+    expected = compute_drift(x, positive, negative, temperature=0.05) + compute_drift(
+        x, positive, negative, temperature=0.2
+    )
+    assert torch.allclose(values, expected, atol=1e-6)
+
+
+def test_drift_trainer_one_step() -> None:
+    """EN: one fit step is finite; sampling is one forward pass and has the right shape.
+    CN: 一步训练损失有限；采样为一次前向且形状正确。"""
+    dataset = build_dataset(
+        DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
+    )
+    config = DriftTrainerConfig(
+        batch_size=8, n_pos=8, temperatures=(0.2,), log_every=1, lr=1e-2
+    )
+    trainer = DriftTrainer(_generator(), config, device="cpu")
+    result = trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
+    assert result.steps == 1
+    assert np.isfinite(result.final_loss)
+    samples = trainer.sample(5, seed=0)
+    assert samples.shape == (5, 2)
+    assert np.all(np.isfinite(samples))
+
+
+def test_drift_trainer_rejects_flow_matching_sampler() -> None:
+    """EN: drifting is one-step; an NFE grid or Euler sampler is a usage error.
+    CN: drifting 是一步式；NFE 网格或 Euler 采样器属于用法错误。"""
+    trainer = DriftTrainer(_generator(), DriftTrainerConfig(batch_size=2), device="cpu")
+    with pytest.raises(ValueError, match="steps=1"):
+        trainer.sample(2, steps=2)
+    with pytest.raises(ValueError, match="one_step"):
+        trainer.sample(2, sampler="euler")
+
+
+def test_drift_factory_and_generator_shape() -> None:
+    """EN: the factory returns a DriftTrainer; the generator preserves `(b, d)`.
+    CN: 工厂返回 DriftTrainer；生成器保持 `(b, d)`。"""
+    generator = _generator(3)
+    assert generator(torch.randn(4, 3)).shape == (4, 3)
+    trainer = build_trainer(
+        DriftTrainerConfig(batch_size=4), generator, device="cpu"
+    )
+    assert isinstance(trainer, DriftTrainer)
+    with pytest.raises(ValueError, match="cost_model"):
+        build_trainer(
+            DriftTrainerConfig(batch_size=4),
+            generator,
+            device="cpu",
+            cost_model=torch.nn.Linear(3, 3),
+        )
+
+
+def test_drift_arm_dry_run() -> None:
+    """EN: an experiment arm with no coupling composes a generator and a drift trainer.
+    CN: 没有 coupling 的实验臂可以组合生成器与 drift 训练器。"""
+    from pathlib import Path
+
+    from flow_matching.config import Arm, ExperimentSpec, MetricConfig
+    from flow_matching.experiment import run_experiment
+
+    arm = Arm(
+        name="drift",
+        dataset=DatasetSpec(kind="two_moons", dim=2),
+        model=ModelConfig(kind="mlp", hidden=16),
+        coupling=None,
+        trainer=DriftTrainerConfig(batch_size=4),
+        metrics=(MetricConfig(kind="sliced_w2", projections=4),),
+    )
+    spec = ExperimentSpec(
+        name="dry", arms=(arm,), seeds=(0,), steps=1,
+        out_root=Path("/tmp/flow_matching_drift_dry"),
+    )
+    paths = run_experiment(spec, dry_run=True)
+    assert paths == [Path(".")]

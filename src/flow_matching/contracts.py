@@ -178,13 +178,51 @@ class TrainHook(Protocol):
 
 
 @runtime_checkable
+class Generator(Protocol):
+    """A one-step generator `epsilon -> x`.
+
+    EN: Unlike `VelocityModel`, a generator has no time argument and performs no integration.
+    CN: 与 `VelocityModel` 不同，生成器没有时间参数，也不做积分。
+    """
+
+    def __call__(
+        self,
+        epsilon: Float[torch.Tensor, "b d"],
+    ) -> Float[torch.Tensor, "b d"]:
+        ...
+
+
+@runtime_checkable
+class FeatureExtractor(Protocol):
+    """Map generated or real samples to one or more feature tensors.
+
+    EN: Drifting computes one loss per feature (scale/location); returning a tuple keeps that
+    structure open without changing the trainer. The identity extractor returns one tensor.
+    CN: drifting 对每个特征（尺度/位置）计算一个损失；返回元组保留该结构。identity 提取器返回一个张量。
+    """
+
+    def __call__(
+        self,
+        x: Float[torch.Tensor, "b d"],
+    ) -> Sequence[Float[torch.Tensor, "b features"]]:
+        ...
+
+
+@runtime_checkable
 class Trainer(Protocol):
-    """Owns a model, optimiser and sampling loop; the model is an implementation detail."""
+    """General trainer contract shared by flow matching and drifting.
+
+    EN: `fit` receives a coupling only for pair-based trainers; a one-step trainer ignores it
+    (or rejects it). `sample` has a generic NFE/sampler budget; a one-step trainer accepts only
+    `steps=1, sampler="one_step"`.
+    CN: 基于配对的训练器才需要 coupling；一步训练器忽略或拒绝它。`sample` 的 NFE/sampler
+    是通用预算；一步训练器只接受 `steps=1, sampler="one_step"`。
+    """
 
     def fit(
         self,
         dataset: Dataset,
-        coupling: Coupling,
+        coupling: Coupling | None = None,
         *,
         steps: int,
         seed: int,
@@ -198,9 +236,9 @@ class Trainer(Protocol):
         self,
         n: int,
         *,
-        steps: int = 50,
+        steps: int = 1,
         seed: int = 0,
-        sampler: SamplerName = "euler",
+        sampler: SamplerName = "one_step",
     ) -> Float[np.ndarray, "n d"]:
         ...
 
@@ -211,6 +249,17 @@ class Trainer(Protocol):
     def load(self, directory: Path) -> None:
         """Restore the state written by `save`."""
         ...
+
+
+@runtime_checkable
+class FlowMatchingTrainer(Trainer, Protocol):
+    """Marker for a flow-matching trainer: coupling-based, Euler/RK4 sampling.
+
+    EN: The FM implementation still satisfies the general `fit`/`sample` signatures; this
+    protocol exists so an experiment can state the semantic requirement without adding a
+    second set of methods.
+    CN: FM 实现仍满足通用 `fit`/`sample`；该协议只表达语义要求，不增加第二套方法。
+    """
 
 
 # A trainer factory takes a model and returns a trainer; the experiment layer owns the registry.

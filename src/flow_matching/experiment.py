@@ -14,7 +14,7 @@ from typing import Sequence
 
 import numpy as np
 
-from .config import Arm, ExperimentSpec, MetricConfig
+from .config import Arm, DriftTrainerConfig, ExperimentSpec, MetricConfig
 from .contracts import Coupling, Dataset, Metric, Trainer
 from .logging import RunLogger
 
@@ -26,14 +26,18 @@ def _build_dataset(arm: Arm) -> Dataset:
 
 
 def _build_model(arm: Arm) -> object:
-    from .models import build_model
+    from .models import build_generator, build_model
 
+    if isinstance(arm.trainer, DriftTrainerConfig):
+        return build_generator(arm.model, dim=arm.dataset.dim)
     return build_model(arm.model, dim=arm.dataset.dim)
 
 
-def _build_coupling(arm: Arm, *, device: str) -> Coupling:
+def _build_coupling(arm: Arm, *, device: str) -> Coupling | None:
     from .couplings import build_coupling
 
+    if arm.coupling is None:
+        return None
     return build_coupling(arm.coupling, device=device)
 
 
@@ -81,7 +85,18 @@ def _evaluate(
         )
         for index, (config, _) in enumerate(metrics)
     }
+    from .trainers.drift import DriftTrainer
+
     values: dict[str, float] = {}
+    if isinstance(trainer, DriftTrainer):
+        generated = trainer.sample(
+            int(dataset.spec.n_eval), steps=1, seed=seed, sampler="one_step"
+        )
+        for config, metric in metrics:
+            values[f"{metric.name}@nfe1"] = float(
+                metric(generated, references[config.reference_size])
+            )
+        return values
     for nfe in nfe_values:
         generated = trainer.sample(
             int(dataset.spec.n_eval),
@@ -151,13 +166,15 @@ def run_experiment(
                     hooks=(logger.log,),
                 )
                 trainer.save(run_dir / "checkpoints")
+                nfe_values = getattr(arm.trainer, "nfe", (1,))
+                sampler = getattr(arm.trainer, "sampler", "one_step")
                 values = _evaluate(
                     trainer,
                     dataset,
                     metrics,
                     seed=seed,
-                    nfe_values=arm.trainer.nfe,
-                    sampler=arm.trainer.sampler,
+                    nfe_values=nfe_values,
+                    sampler=sampler,
                 )
                 records.append(
                     logger.record(values, steps=result.steps, final_loss=result.final_loss)

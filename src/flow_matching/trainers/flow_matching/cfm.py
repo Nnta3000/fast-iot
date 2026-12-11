@@ -21,8 +21,8 @@ import torch
 from jaxtyping import Float
 from torch import nn
 
-from ..config import CFMTrainerConfig
-from ..contracts import (
+from ...config import CFMTrainerConfig
+from ...contracts import (
     Coupling,
     CouplingContext,
     Dataset,
@@ -32,7 +32,7 @@ from ..contracts import (
     TrainResult,
     TrainStats,
 )
-from .base import (
+from ..base import (
     EMA,
     cfm_loss,
     cfm_target,
@@ -87,13 +87,14 @@ class CFMTrainer:
         self._dim: int | None = None
         self._last_loss = math.nan
         self._last_grad_norm = math.nan
+        self.coupling: Coupling | None = None
 
     # ------------------------------------------------------------------ fit
 
     def fit(
         self,
         dataset: Dataset,
-        coupling: Coupling,
+        coupling: Coupling | None = None,
         *,
         steps: int,
         seed: int,
@@ -115,6 +116,9 @@ class CFMTrainer:
         续训不会与不间断运行逐位相同。`TrainStats.step` 为从 1 开始的累计步数。绝对步数是
         `config.log_every` 的倍数时记录，本次调用的最后一步也一定记录。
         """
+        coupling = self.coupling if coupling is None else coupling
+        if coupling is None:
+            raise ValueError("CFMTrainer.fit needs a coupling (pass it or set trainer.coupling)")
         steps = int(steps)
         batch_size = int(batch_size)
         if steps < 0:

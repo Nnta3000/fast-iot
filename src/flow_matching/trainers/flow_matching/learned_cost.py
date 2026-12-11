@@ -30,10 +30,10 @@ import torch
 from jaxtyping import Float
 from torch import nn
 
-from ..config import LearnedCostTrainerConfig
-from ..contracts import PairBatch
-from ..couplings.learned import sinkhorn_plan_torch
-from .base import cfm_loss, cfm_target, finite_or_nan, module_dtype, require_trainable, total_grad_norm
+from ...config import LearnedCostTrainerConfig
+from ...contracts import PairBatch
+from ...couplings.learned import sinkhorn_plan_torch
+from ..base import cfm_loss, cfm_target, finite_or_nan, module_dtype, require_trainable, total_grad_norm
 from .cfm import CFMTrainer, _StepOutcome
 
 

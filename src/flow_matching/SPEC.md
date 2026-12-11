@@ -1,4 +1,4 @@
-# Flow-matching library — specification
+# Generative-modelling library — specification
 
 **Status: design, 2026-12-10.** This document is the contract for `src/flow_matching/`. It exists
 because the same mechanisms were copied into `studies/flow_matching`, `studies/flow_matching_headroom`
@@ -6,7 +6,9 @@ and `studies/flow_matching_cost_learning`; three MAC implementations and two tra
 and produced invalid server runs. The library has one implementation of each mechanism; studies
 provide configurations and analysis only.
 
-**Scope.** This is **forward OT for generative modelling**, not inverse OT. It does not import
+**Scope.** This is **forward generative modelling**: flow matching (couplings, velocity trainers,
+ODE sampling) and one-step drifting (kernel field, generator trainer, one forward pass), not
+inverse OT. It does not import
 `iot`, does not modify `src/iot/**`, and does not replace any existing study until a migrated path
 reproduces the old numbers on a fixed seed.
 
@@ -44,7 +46,8 @@ contracts.py          protocols and small dataclasses; no algorithms
 data/                 DatasetSpec → Dataset; toys and CIFAR-10
 models/               VelocityMLP and DiT; no training
 couplings/            independent, fixed-random, W2 pool/global, MAC, teacher/reflow
-trainers/             CFM, weighted CFM (mac_topk), learned-cost
+trainers/flow_matching/ CFM, weighted CFM (mac_topk), learned-cost
+trainers/drift/       one-step kernel drifting (field, features, trainer)
 metrics/              sliced W2, energy, exact W2, straightness, FID
 logging/              run directory, JSONL, optional TensorBoard
 config.py             component configs and ExperimentConfig
@@ -71,13 +74,18 @@ Dataset.sample(n, *, split, rng) -> Float[np.ndarray, "n d"]
 VelocityModel.__call__(x: Float[torch.Tensor, "b d"], t: Float[torch.Tensor, " b"])
     -> Float[torch.Tensor, "b d"]
 
+Generator.__call__(epsilon: Float[torch.Tensor, "b d"]) -> Float[torch.Tensor, "b d"]
+FeatureExtractor.__call__(x) -> Sequence[Float[torch.Tensor, "b features"]]
+
 PairBatch(x0, x1, weights=None, info={})
 CouplingContext(x0_pool, x1_pool, model, step, rng, device)
 Coupling.pairs(context, *, batch_size) -> PairBatch
 
 Metric.__call__(generated, reference) -> float
 
-Trainer.fit(dataset, coupling, *, steps, seed, batch_size, device, hooks) -> TrainResult
+Trainer.fit(dataset, coupling=None, *, steps, seed, batch_size, device, hooks) -> TrainResult
+Trainer.sample(n, *, steps=1, seed=0, sampler="one_step") -> Float[np.ndarray, "n d"]
+FlowMatchingTrainer: semantic marker for coupling-based, Euler/RK4 trainers
 Trainer.sample(n, *, steps, seed, sampler) -> Float[np.ndarray, "n d"]
 ```
 
@@ -144,9 +152,15 @@ Rules:
 
 ### 4.4 `trainers/`
 
-- `CFMTrainer`: model, Adam, CFM loss `||v(x_t,t) - (x1 - x0)||²`, two EMAs (a faster coupling
-  EMA and a slower evaluation EMA), Euler/RK4 sampling, checkpoint/resume. Its config is
-  `CFMTrainerConfig` (child of `TrainerConfig`).
+- `trainers/flow_matching/CFMTrainer`: model, Adam, CFM loss `||v(x_t,t) - (x1 - x0)||²`, two
+  EMAs (a faster coupling EMA and a slower evaluation EMA), Euler/RK4 sampling,
+  checkpoint/resume. Its config is `CFMTrainerConfig` (child of `FlowMatchingTrainerConfig`,
+  which is a child of `TrainerConfig`). `CFMTrainer` is the concrete conditional-FM trainer, not
+  the general trainer and not a rename of all flow-matching variants.
+- `trainers/drift/DriftTrainer`: one-step generator, generated batch as negatives, `n_pos` real
+  positives, kernel drifting field in feature space, `MSE(x, sg(x+V))`, one forward pass at
+  sampling. `DriftTrainerConfig` has temperatures and `n_pos`; the first slice uses identity
+  features. It does not consume a coupling.
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.
 - `LearnedCostTrainer`: two optimisers (velocity + cost), differentiable plan from
   `couplings.learned.sinkhorn_plan_torch`; the cost network is injected at construction
@@ -155,6 +169,8 @@ Rules:
   the cost model, that config and `device`. `require_trainable` in `trainers/base.py` is the
   single parameter check for both models.
 - A trainer logs `TrainStats` through `hooks`; it does not write files.
+- `FlowMatchingTrainer` is a semantic marker protocol; `DriftTrainer` implements the general
+  `Trainer` but not the FM marker.
 - Tests: one step lowers a trivial loss, checkpoint round-trip, sampler shapes, weights applied,
   learned-cost requires grad.
 

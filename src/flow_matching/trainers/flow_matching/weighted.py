@@ -16,8 +16,8 @@ import torch
 from jaxtyping import Float
 from torch import nn
 
-from ..config import WeightedCFMTrainerConfig
-from .base import cfm_loss
+from ...config import WeightedCFMTrainerConfig
+from ..base import cfm_loss
 from .cfm import CFMTrainer
 
 

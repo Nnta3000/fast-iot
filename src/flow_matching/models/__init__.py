@@ -1,4 +1,4 @@
-"""Velocity models for flow matching.
+"""Velocity models for flow matching and generator adapters for drifting.
 
 EN: Both models satisfy `contracts.VelocityModel`: `forward(x, t)` takes `x` of shape
 `(b, d)` and `t` of shape `(b,)`, and returns a velocity of shape `(b, d)`. `build_model`
@@ -13,9 +13,10 @@ from __future__ import annotations
 
 from ..config import ModelConfig
 from .dit import DiT
+from .generator import GeneratorDiT, GeneratorMLP, build_generator
 from .mlp import VelocityMLP
 
-__all__ = ["DiT", "ModelConfig", "VelocityMLP", "build_model"]
+__all__ = ["DiT", "GeneratorDiT", "GeneratorMLP", "ModelConfig", "VelocityMLP", "build_generator", "build_model"]
 
 
 def build_model(config: ModelConfig, *, dim: int) -> VelocityMLP | DiT:

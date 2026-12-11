@@ -1,20 +1,24 @@
-"""Trainers: CFM, weighted CFM and learned-cost flow matching.
+"""Trainers: flow-matching CFM variants and the one-step drifting trainer.
 
-EN: Every trainer owns its model(s), optimiser(s) and EMA, consumes a `Coupling`, reports
-`TrainStats` through hooks and never writes files. `build_trainer` is the only factory the
-experiment layer needs; arms are config values, not subclasses.
-
-CN: 每个训练器拥有模型、优化器与 EMA，消费 `Coupling`，通过钩子上报 `TrainStats`，且不写文件。
-`build_trainer` 是实验层需要的唯一工厂；臂是配置值，不是子类。
+EN: The factory returns the general `contracts.Trainer` protocol. Flow-matching trainers are
+coupling-based and sample by ODE integration; `DriftTrainer` is one-step and has no coupling.
+CN: 工厂返回通用 `contracts.Trainer`。flow-matching 训练器基于 coupling 并积分 ODE；
+`DriftTrainer` 是一步式且没有 coupling。
 """
 
 from __future__ import annotations
 
-
 from torch import nn
 
-from ..config import CFMTrainerConfig, LearnedCostTrainerConfig, TrainerConfig, WeightedCFMTrainerConfig
+from ..config import (
+    CFMTrainerConfig,
+    DriftTrainerConfig,
+    FlowMatchingTrainerConfig,
+    LearnedCostTrainerConfig,
+    WeightedCFMTrainerConfig,
+)
 from ..contracts import Trainer
+from ..couplings.learned import sinkhorn_plan_torch
 from .base import (
     CHECKPOINT_NAME,
     EMA,
@@ -26,15 +30,14 @@ from .base import (
     sample_flow,
     save_checkpoint,
 )
-from .cfm import CFMTrainer
-from .learned_cost import LearnedCostTrainer
-from ..couplings.learned import sinkhorn_plan_torch
-from .weighted import WeightedCFMTrainer
+from .drift import DriftTrainer
+from .flow_matching import CFMTrainer, LearnedCostTrainer, WeightedCFMTrainer
 
 __all__ = [
     "CHECKPOINT_NAME",
     "CFMTrainer",
     "CheckpointState",
+    "DriftTrainer",
     "EMA",
     "LearnedCostTrainer",
     "WeightedCFMTrainer",
@@ -50,7 +53,7 @@ __all__ = [
 
 
 def build_trainer(
-    config: TrainerConfig,
+    config: FlowMatchingTrainerConfig | DriftTrainerConfig,
     model: nn.Module,
     *,
     device: str = "auto",
@@ -58,13 +61,18 @@ def build_trainer(
 ) -> Trainer:
     """Build the trainer named by `config.kind`.
 
-    EN: `learned_cost` needs an injected cost network `cost_model(x0, x1) -> (b, b)` because the
-    contracts have no field for it in `CouplingContext`; every other kind rejects a cost model.
-    The returned object satisfies `contracts.Trainer`.
-
-    CN: `learned_cost` 需要注入代价网络 `cost_model(x0, x1) -> (b, b)`，因为契约的
-    `CouplingContext` 没有该字段；其余类型拒绝代价模型。返回值满足 `contracts.Trainer`。
+    EN: `learned_cost` needs an injected cost network `cost_model(x0, x1) -> (b, b)`; the
+    other flow-matching kinds reject it, and `drift` rejects it too. The returned object
+    satisfies the general `contracts.Trainer`; only flow-matching objects additionally satisfy
+    the semantic `FlowMatchingTrainer` marker.
+    CN: `learned_cost` 需要注入代价网络 `cost_model(x0, x1) -> (b, b)`；其他 flow-matching 类型与
+    `drift` 都拒绝它。返回对象满足通用 `contracts.Trainer`；只有 flow-matching 对象额外满足语义
+    标记 `FlowMatchingTrainer`。
     """
+    if isinstance(config, DriftTrainerConfig):
+        if cost_model is not None:
+            raise ValueError("a cost_model is only used by the learned_cost trainer")
+        return DriftTrainer(model, config, device=device)
     if isinstance(config, LearnedCostTrainerConfig):
         if cost_model is None:
             raise ValueError(
@@ -82,5 +90,6 @@ def build_trainer(
         return CFMTrainer(model, config, device=device)
     raise TypeError(
         f"unsupported trainer config {type(config).__name__}; "
-        "use CFMTrainerConfig, WeightedCFMTrainerConfig or LearnedCostTrainerConfig"
+        "use CFMTrainerConfig, WeightedCFMTrainerConfig, LearnedCostTrainerConfig or "
+        "DriftTrainerConfig"
     )

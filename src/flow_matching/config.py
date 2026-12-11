@@ -29,7 +29,7 @@ COUPLING_KINDS = frozenset(
         "learned_cost",
     }
 )
-TRAINER_KINDS = frozenset({"cfm", "weighted_cfm", "learned_cost"})
+TRAINER_KINDS = frozenset({"flow_matching", "cfm", "weighted_cfm", "learned_cost", "drift"})
 METRIC_KINDS = frozenset({"sliced_w2", "energy", "exact_w2", "straightness", "fid"})
 PLAN_SOLVERS = frozenset({"emd", "sinkhorn"})
 ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
@@ -94,39 +94,51 @@ class CouplingConfig:
 
 @dataclass(frozen=True)
 class TrainerConfig:
-    """Base trainer config. Instantiate a child for an actual trainer."""
+    """Shared trainer fields. Instantiate a child for an actual trainer."""
 
     kind: TrainerKind = "cfm"
     lr: float = 1.0e-3
     batch_size: int = 256
     ema_decay: float = 0.999
-    ema_eval_decay: float = 0.9999
-    sampler: SamplerName = "euler"
-    nfe: tuple[int, ...] = (1, 10, 50)
     log_every: int = 10
 
     def __post_init__(self) -> None:
-        if not isinstance(self.nfe, tuple):
-            raise TypeError("nfe must be a tuple; the config loader normalises YAML lists")
         if self.kind not in TRAINER_KINDS:
             raise ValueError(f"unknown trainer kind {self.kind!r}; known: {sorted(TRAINER_KINDS)}")
-        if self.sampler not in SAMPLERS:
-            raise ValueError(f"unknown sampler {self.sampler!r}; known: {sorted(SAMPLERS)}")
         if self.lr <= 0:
             raise ValueError("lr must be > 0")
         if self.batch_size < 1:
             raise ValueError("batch_size must be >= 1")
-        if not 0 < self.ema_decay <= 1 or not 0 < self.ema_eval_decay <= 1:
-            raise ValueError("EMA decays must be in (0, 1]")
-        if not self.nfe or any(value < 1 for value in self.nfe):
-            raise ValueError("nfe must be a non-empty tuple of positive values")
+        if not 0 < self.ema_decay <= 1:
+            raise ValueError("EMA decay must be in (0, 1]")
         if self.log_every < 1:
             raise ValueError("log_every must be >= 1")
 
 
 @dataclass(frozen=True)
-class CFMTrainerConfig(TrainerConfig):
-    """Plain CFM trainer configuration."""
+class FlowMatchingTrainerConfig(TrainerConfig):
+    """Shared flow-matching fields: final EMA, ODE sampler and NFE grid."""
+
+    kind: TrainerKind = "flow_matching"
+    ema_eval_decay: float = 0.9999
+    sampler: SamplerName = "euler"
+    nfe: tuple[int, ...] = (1, 10, 50)
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not isinstance(self.nfe, tuple):
+            raise TypeError("nfe must be a tuple; the config loader normalises YAML lists")
+        if self.sampler not in SAMPLERS:
+            raise ValueError(f"unknown sampler {self.sampler!r}; known: {sorted(SAMPLERS)}")
+        if not 0 < self.ema_eval_decay <= 1:
+            raise ValueError("EMA eval decay must be in (0, 1]")
+        if not self.nfe or any(value < 1 for value in self.nfe):
+            raise ValueError("nfe must be a non-empty tuple of positive values")
+
+
+@dataclass(frozen=True)
+class CFMTrainerConfig(FlowMatchingTrainerConfig):
+    """Conditional flow matching (the concrete CFM trainer)."""
 
     kind: TrainerKind = "cfm"
 
@@ -167,6 +179,34 @@ class LearnedCostTrainerConfig(CFMTrainerConfig):
 
 
 @dataclass(frozen=True)
+class DriftTrainerConfig(TrainerConfig):
+    """One-step drifting trainer: kernel temperatures and positive sample count.
+
+    EN: The generated batch is the negative set; `n_pos` real samples are drawn each step.
+    Feature extraction is identity in the first package slice; a pretrained encoder can be
+    injected later without changing this config's trainer contract.
+    CN: 生成批次是负样本；每步抽取 `n_pos` 个真实正样本。首个包内版本使用恒等特征；
+    预训练编码器后续注入，不改变训练器契约。
+    """
+
+    kind: TrainerKind = "drift"
+    temperatures: tuple[float, ...] = (0.05,)
+    n_pos: int = 64
+    feature_kind: str = "identity"
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if not isinstance(self.temperatures, tuple):
+            raise TypeError("temperatures must be a tuple; the config loader normalises YAML lists")
+        if not self.temperatures or any(value <= 0 for value in self.temperatures):
+            raise ValueError("temperatures must be a non-empty tuple of positive floats")
+        if self.n_pos < 1:
+            raise ValueError("n_pos must be >= 1")
+        if self.feature_kind != "identity":
+            raise ValueError(f"unknown feature_kind {self.feature_kind!r}; known: ['identity']")
+
+
+@dataclass(frozen=True)
 class MetricConfig:
     kind: MetricKind = "sliced_w2"
     projections: int = 512
@@ -188,7 +228,7 @@ class Arm:
     name: str
     dataset: DatasetSpec
     model: ModelConfig = field(default_factory=ModelConfig)
-    coupling: CouplingConfig = field(default_factory=CouplingConfig)
+    coupling: CouplingConfig | None = field(default_factory=CouplingConfig)
     trainer: TrainerConfig = field(default_factory=CFMTrainerConfig)
     metrics: tuple[MetricConfig, ...] = (MetricConfig(),)
     overrides: dict[str, str] = field(default_factory=dict)
