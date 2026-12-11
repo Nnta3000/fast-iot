@@ -37,7 +37,7 @@ the evaluation EMA, not the raw model that produced the negatives.
 | generator | residual MLP, width 128, 3 hidden layers, SiLU; zero output layer at init |
 | loss | mean squared drift in identity feature space |
 | positives / negatives | 256 real positives, 256 generated negatives per step |
-| temperature | 0.1 (one kernel scale) |
+| scale | 0.1 (Laplacian temperature; Gaussian sigma) |
 | optimiser | Adam, learning rate 1e-3 |
 | EMA | 0.999, used for sampling |
 | budget | 10 000 steps per seed; seeds 0, 1, 2 |
@@ -72,26 +72,26 @@ PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_g
 
 | `--field` | field |
 | --- | --- |
-| `paper` (default) | Algorithm 2: Laplacian logits, one joint softmax, row/column normalization |
-| `score_x` | Gaussian score at the clean `x`, separate softmaxes, same-batch negatives, diagonal removed |
-| `score_z` | the same field evaluated at `z = x + sigma * epsilon` |
+| `laplacian` (default) | `LaplacianDriftField`, joint softmax, row/column normalization (Algorithm 2) |
+| `gaussian` | `GaussianDriftField(noised=False)`: score at the clean `x`, separate softmaxes, same-batch negatives, diagonal removed |
+| `gaussian_noised` | `GaussianDriftField(noised=True)`: the same field evaluated at `z = x + sigma * epsilon` |
 
-The two score arms are deliberately identical in kernel, sigma, positive/negative normalization,
-negative batch and scale. The only difference is the evaluation point, so a difference in the
-result cannot come from a changed estimator. They return `sigma^2` times the score difference
-(the mean-shift scale); neither is the exact KL velocity. `paper` remains the default and is
-unaffected.
+The two Gaussian arms are deliberately identical in kernel, sigma, positive/negative
+normalization, negative batch and scale. The only difference is `field_config.noised`, so a
+difference in the result cannot come from a changed estimator. They return `sigma^2` times the
+score difference (the mean-shift scale); neither is the exact KL velocity. The Laplacian field
+remains the default and is unaffected.
 
 ```bash
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.run \
-  --field score_x --temperature 0.1 --steps 10000 --seeds 0 1 2 --tag field_x
+  --field gaussian --temperature 0.1 --steps 10000 --seeds 0 1 2 --tag gaussian
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.run \
-  --field score_z --temperature 0.1 --steps 10000 --seeds 0 1 2 --tag field_z
+  --field gaussian_noised --temperature 0.1 --steps 10000 --seeds 0 1 2 --tag gaussian_noised
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.field_compare \
-  --tag-x field_x --tag-z field_z --seed 0
+  --tag-x gaussian --tag-z gaussian_noised --seed 0
 ```
 
-`field_compare.py` writes `field_compare/field_x_vs_z.png` and a CSV table under the git-ignored
+`field_compare.py` writes `field_compare/gaussian_x_vs_noised.png` and a CSV table under the git-ignored
 run directory, prints paired metrics, and probes both fields directly on the step-0 and final
 generated batches with the same positives and negatives. It is a study-local diagnostic, not a
 paper figure and not an F-number.
@@ -99,20 +99,20 @@ paper figure and not an F-number.
 ### First field-comparison result
 
 Three seeds, 10 000 steps, `sigma=0.1`, the same target, identity features, separate softmaxes,
-same-batch negatives and diagonal removal. The only config difference is `field_kind`.
+same-batch negatives and diagonal removal. The only config difference is `field_config.noised`.
 
-| metric | `score_x` | `score_z` | paired delta (`z - x`) |
+| metric | `gaussian` | `gaussian_noised` | paired delta (`noised - clean`) |
 | --- | ---: | ---: | ---: |
 | energy distance | 0.01879 ± 0.02645 | 0.00898 ± 0.01340 | −0.00981 ± 0.03381 |
 | energy floor | 0.00127 ± 0.00045 | 0.00127 ± 0.00045 | 0 |
 | mode-weight error | 0.04207 ± 0.04602 | 0.02979 ± 0.02012 | −0.01229 ± 0.04928 |
 | within-mode std | 0.41837 ± 0.00853 | 0.41334 ± 0.00110 | −0.00503 ± 0.00936 |
 | final loss | 0.00818 ± 0.00229 | 0.00873 ± 0.00231 | +0.00056 ± 0.00123 |
-| train seconds | 15.63 ± 0.18 | 16.44 ± 0.48 | +0.81 ± 0.44 |
+| train seconds | 15.84 ± 0.39 | 16.50 ± 0.46 | +0.65 ± 0.15 |
 
 Direct probe on the **same** `x`, positives and negatives, with only the evaluation point changed:
 
-| snapshot | norm Vx | norm Vz | norm Vz-Vx | relative | cosine |
+| snapshot | norm V(x) | norm V(z) | norm V(z)-V(x) | relative | cosine |
 | --- | ---: | ---: | ---: | ---: | ---: |
 | step 0 | 0.3871 | 0.3882 | 0.1416 | 36.6 % | 0.7629 |
 | step 10 000 | 0.0371 | 0.0403 | 0.0357 | 96.1 % | 0.3552 |
@@ -124,9 +124,9 @@ relative difference is 0.036 in absolute norm, not a large field.
 On this target the trained distributions are **not distinguishable beyond seed noise**: the
 paired energy-distance delta is −0.0098 ± 0.0338, the sign changes across seeds (seed 0: `z`
 worse; seeds 1 and 2: `z` better), and the mode-weight and width deltas have standard deviations
-larger than their means. `score_z` has lower across-seed variance in this sample, but three seeds
+larger than their means. `gaussian_noised` has lower across-seed variance in this sample, but three seeds
 cannot establish that. The visual is
-`experiments/out/one_step/drifting_two_gaussians/field_compare/field_x_vs_z.png`; it shows both
+`experiments/out/one_step/drifting_two_gaussians/field_compare/gaussian_x_vs_noised.png`; it shows both
 arms reaching the two modes, with no visible separation between the rows.
 
 This is a null result for the two-Gaussian target at `sigma=0.1`. The natural next test is a
@@ -178,8 +178,8 @@ training-batch mean squared drift at that step, not an average over the run.
 
 - 2-D toy only; no CIFAR/ImageNet claim.
 - Identity features only; the paper's multi-scale encoder is not implemented here.
-- One kernel temperature; the paper's multi-temperature aggregation is available in the trainer
-  (`compute_drift_multi`) but is not swept in this first toy.
+- One kernel temperature; the `LaplacianDriftConfig` supports multiple temperatures through a
+  `SumDriftField`, but this first toy does not sweep them.
 - The energy-distance floor is not zero; differences below the floor are not resolved by 4 096
   samples.
 - `source_init=random` exists as a diagnostic in `run.py`, but the reported runs use the Gaussian
@@ -191,7 +191,7 @@ training-batch mean squared drift at that step, not an average over the run.
 | --- | --- |
 | `run.py` | driver: target, generator, trainer, snapshots and records |
 | `analyse.py` | F15 figure and metadata builder |
-| `field_compare.py` | study-local `score_x` vs `score_z` table, field probe and visual |
+| `field_compare.py` | study-local `gaussian` vs `gaussian_noised` table, field probe and visual |
 | `experiments/figures/out/F15_drift_two_gaussians.png` | the figure (git-ignored) |
 | `experiments/figures/metadata/F15_drift_two_gaussians.{csv,caption.md}` | plotted points and caption |
 | `src/flow_matching/trainers/drift/` | `DriftTrainer`, the kernel field and identity features |

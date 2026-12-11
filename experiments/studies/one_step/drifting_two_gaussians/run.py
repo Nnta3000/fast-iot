@@ -36,9 +36,11 @@ from torch import Tensor, nn
 
 from experiments.records import RunLog, RunRecord, write_records
 from flow_matching.config import (
-    DRIFT_FIELD_KINDS,
     DatasetSpec,
     DriftTrainerConfig,
+    FieldConfig,
+    GaussianDriftConfig,
+    LaplacianDriftConfig,
     ModelConfig,
 )
 from flow_matching.contracts import TrainStats
@@ -217,13 +219,26 @@ def _capture_steps(steps: int) -> tuple[int, ...]:
     return tuple(sorted(set(selected)))
 
 
+def _field_config(name: str, temperature: float) -> FieldConfig:
+    """Map the study's field name to a frozen field config."""
+    if name == "laplacian":
+        return LaplacianDriftConfig(
+            temperatures=(float(temperature),), normalization="joint"
+        )
+    if name == "gaussian":
+        return GaussianDriftConfig(sigma=float(temperature), noised=False)
+    if name == "gaussian_noised":
+        return GaussianDriftConfig(sigma=float(temperature), noised=True)
+    raise ValueError(f"unknown field {name!r}")
+
+
 def _run_seed(
     seed: int,
     *,
     steps: int,
     source_init: str,
-    field_kind: str,
-    temperature: float,
+    field_name: str,
+    field_config: FieldConfig,
     device: str,
     out_dir: Path,
     log: RunLog,
@@ -250,8 +265,7 @@ def _run_seed(
         lr=LR,
         batch_size=BATCH,
         n_pos=N_POS,
-        temperatures=(float(temperature),),
-        field_kind=field_kind,
+        field_config=field_config,
         log_every=LOG_EVERY,
         ema_decay=0.999,
     )
@@ -310,7 +324,7 @@ def _run_seed(
         seed=np.asarray(int(seed), dtype=np.int64),
     )
     log.line(
-        f"seed {seed}: energy {metrics['energy_distance']:.4f} "
+        f"seed {seed} [{field_name}]: energy {metrics['energy_distance']:.4f} "
         f"(floor {metrics['energy_floor']:.4f}), sliced W2 {metrics['sliced_w2']:.4f} "
         f"(floor {metrics['sliced_w2_floor']:.4f}), "
         f"mode weight err {metrics['mode_weight_error']:.4f}, "
@@ -337,7 +351,6 @@ def _run_seed(
             "model": asdict(ModelConfig(kind="mlp", hidden=HIDDEN, depth=DEPTH, time_features=0)),
             "trainer": asdict(config),
             "source_init": source_init,
-            "field_kind": field_kind,
             "steps": int(steps),
             "snapshot_steps": list(snapshots.steps),
             "snapshot_samples": int(SNAPSHOT_SAMPLES),
@@ -358,7 +371,11 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--seeds", type=int, nargs="+", default=[0, 1, 2])
     parser.add_argument("--tag", default="v1")
     parser.add_argument("--source-init", choices=("gaussian", "random"), default="gaussian")
-    parser.add_argument("--field", choices=sorted(DRIFT_FIELD_KINDS), default="paper")
+    parser.add_argument(
+        "--field",
+        choices=("laplacian", "gaussian", "gaussian_noised"),
+        default="laplacian",
+    )
     parser.add_argument("--temperature", type=float, default=TEMPERATURE)
     parser.add_argument("--device", default="auto")
     args = parser.parse_args(argv)
@@ -381,8 +398,8 @@ def main(argv: list[str] | None = None) -> int:
                 int(seed),
                 steps=int(args.steps),
                 source_init=args.source_init,
-                field_kind=args.field,
-                temperature=float(args.temperature),
+                field_name=args.field,
+                field_config=_field_config(args.field, float(args.temperature)),
                 device=args.device,
                 out_dir=out_dir,
                 log=log,
@@ -399,7 +416,7 @@ def main(argv: list[str] | None = None) -> int:
                 ),
                 "method": (
                     "DriftTrainer, kernel field in identity feature space, one forward pass; "
-                    f"field_kind={args.field}, temperature={args.temperature:g}; "
+                    f"field={args.field}, scale={args.temperature:g}; "
                     "a residual MLP whose output layer is zero at initialization gives the "
                     "Gaussian source"
                 ),

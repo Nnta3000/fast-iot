@@ -135,7 +135,7 @@ there is no NFE sweep and no pair-based plan to compare.
 | `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
 
 Records are under `out/one_step/drifting_two_gaussians/` (git-ignored); the figure is
-`F15_drift_two_gaussians`. The same study has the first isolated `score_x` vs `score_z` field
+`F15_drift_two_gaussians`. The same study has the first isolated `gaussian` vs `gaussian_noised` field
 diagnostic, which is study-local and does not add a paper figure.
 
 ### `benchmarks/`

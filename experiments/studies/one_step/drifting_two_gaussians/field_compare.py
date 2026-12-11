@@ -12,7 +12,7 @@ CN: **首次场比较：在 `x` 处与在 `z = x + sigma * epsilon` 处计算分
     快照，打印配对表，在初始与最终生成批次上直接探测两个场，并写出一张研究内等高线对比图（不是论文图）。
 
     PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.drifting_two_gaussians.field_compare \
-      --tag-x field_x --tag-z field_z --seed 0
+      --tag-x gaussian --tag-z gaussian_noised --seed 0
 """
 
 from __future__ import annotations
@@ -35,10 +35,10 @@ import torch
 from matplotlib.lines import Line2D
 from scipy.stats import gaussian_kde
 
-from flow_matching.trainers.drift import compute_score_drift
+from flow_matching.trainers.drift import GaussianDriftField
 
 OUT: Path = Path("experiments/out/one_step/drifting_two_gaussians")
-FIGURE_NAME = "field_x_vs_z"
+FIGURE_NAME = "gaussian_x_vs_noised"
 PLOT_STEPS: tuple[int, ...] = (0, 500, 10_000)
 CONTOUR_LEVELS: tuple[float, ...] = (0.2, 0.45, 0.7)
 TARGET_POINTS = 1200
@@ -85,40 +85,55 @@ def _as_float(value: object, *, name: str) -> float:
     return result
 
 
-def _temperature(record: Mapping[str, object]) -> float:
+def _field_config(record: Mapping[str, object]) -> Mapping[str, object]:
+    """Read the frozen field config from a record."""
     config = record.get("config")
     if not isinstance(config, Mapping):
         raise SystemExit("record has no config")
     trainer = config.get("trainer")
     if not isinstance(trainer, Mapping):
         raise SystemExit("record config has no trainer")
-    temperatures = trainer.get("temperatures")
-    if not isinstance(temperatures, (list, tuple)) or len(temperatures) != 1:
-        raise SystemExit(f"expected one temperature, got {temperatures!r}")
-    return _as_float(temperatures[0], name="temperature")
-
-
-def _field_of_record(record: Mapping[str, object]) -> str:
-    """Read the top-level field kind from a record."""
-    config = record.get("config")
-    if not isinstance(config, Mapping):
-        raise SystemExit("record has no config")
-    field = config.get("field_kind")
-    if not isinstance(field, str):
-        raise SystemExit(f"record has no field_kind, got {field!r}")
+    field = trainer.get("field_config")
+    if not isinstance(field, Mapping):
+        raise SystemExit(f"record has no field_config, got {field!r}")
     return field
 
 
+def _temperature(record: Mapping[str, object]) -> float:
+    field = _field_config(record)
+    kind = field.get("kind")
+    if kind == "gaussian":
+        return _as_float(field.get("sigma"), name="sigma")
+    if kind == "laplacian":
+        temperatures = field.get("temperatures")
+        if not isinstance(temperatures, (list, tuple)) or len(temperatures) != 1:
+            raise SystemExit(f"expected one temperature, got {temperatures!r}")
+        return _as_float(temperatures[0], name="temperature")
+    raise SystemExit(f"unknown field kind {kind!r}")
+
+
+def _field_of_record(record: Mapping[str, object]) -> str:
+    """Read the field name from a record."""
+    field = _field_config(record)
+    kind = field.get("kind")
+    if kind == "gaussian":
+        return "gaussian_noised" if field.get("noised") else "gaussian"
+    if kind == "laplacian":
+        return "laplacian"
+    raise SystemExit(f"unknown field kind {kind!r}")
+
+
 def _config_without_field(record: Mapping[str, object]) -> Mapping[str, object]:
-    """Copy a record config with the field selector removed from both places."""
+    """Copy a record config with only the Gaussian `noised` switch removed."""
     config = record.get("config")
     if not isinstance(config, Mapping):
         raise SystemExit("record has no config")
     cleaned = copy.deepcopy(dict(config))
-    cleaned.pop("field_kind", None)
     trainer = cleaned.get("trainer")
     if isinstance(trainer, dict):
-        trainer.pop("field_kind", None)
+        field = trainer.get("field_config")
+        if isinstance(field, dict):
+            field.pop("noised", None)
     return cleaned
 
 
@@ -167,17 +182,10 @@ def _probe_field(
     target = np.asarray(payload["target"], dtype=np.float64)
     x = torch.as_tensor(samples[step_index], dtype=torch.float32)
     pos = torch.as_tensor(target, dtype=torch.float32)
-    field_x = compute_score_drift(
-        x, pos, x, temperature=temperature, ignore_self=True
-    )
+    field_x = GaussianDriftField(sigma=temperature, noised=False)(x, pos, x)
     generator = torch.Generator().manual_seed(int(seed) + 1)
-    noise = torch.randn(x.shape, generator=generator, dtype=x.dtype)
-    field_z = compute_score_drift(
-        x + temperature * noise,
-        pos,
-        x,
-        temperature=temperature,
-        ignore_self=True,
+    field_z = GaussianDriftField(sigma=temperature, noised=True)(
+        x, pos, x, generator=generator
     )
     norm_x = float(field_x.norm(dim=1).mean())
     norm_z = float(field_z.norm(dim=1).mean())
@@ -259,7 +267,7 @@ def _plot(
 
     fig, axes = plt.subplots(2, len(step_indices), figsize=(3.2 * len(step_indices), 6.2))
     for row, (arm, samples, color) in enumerate(
-        (("score_x", samples_x, COLOR_X), ("score_z", samples_z, COLOR_Z))
+        (("gaussian at x", samples_x, COLOR_X), ("gaussian noised", samples_z, COLOR_Z))
     ):
         for column, index in enumerate(step_indices):
             ax = axes[row, column]
@@ -298,12 +306,12 @@ def _plot(
 
     handles = [
         Line2D([], [], linestyle="--", color=COLOR_TARGET, label="target p"),
-        Line2D([], [], linestyle="-", color=COLOR_X, label="score at x"),
-        Line2D([], [], linestyle="-", color=COLOR_Z, label="score at z"),
+        Line2D([], [], linestyle="-", color=COLOR_X, label="gaussian at x"),
+        Line2D([], [], linestyle="-", color=COLOR_Z, label="gaussian noised"),
     ]
     fig.legend(handles=handles, loc="upper right", ncol=3, frameon=False, fontsize=8)
     fig.suptitle(
-        "Field at x versus field at z",
+        "Gaussian field at x versus noised",
         x=0.02,
         ha="left",
         fontsize=13,
@@ -327,8 +335,8 @@ def _plot(
 def main(argv: list[str] | None = None) -> int:
     """EN: entry point. CN: 入口。"""
     parser = argparse.ArgumentParser(description="compare score-at-x with score-at-z")
-    parser.add_argument("--tag-x", default="field_x")
-    parser.add_argument("--tag-z", default="field_z")
+    parser.add_argument("--tag-x", default="gaussian")
+    parser.add_argument("--tag-z", default="gaussian_noised")
     parser.add_argument("--seed", type=int, default=0)
     args = parser.parse_args(argv)
 
@@ -336,17 +344,17 @@ def main(argv: list[str] | None = None) -> int:
     records_z = _load_records(args.tag_z)
     field_x = _field_of_record(records_x[0])
     field_z = _field_of_record(records_z[0])
-    if field_x != "score_x" or field_z != "score_z":
+    if field_x != "gaussian" or field_z != "gaussian_noised":
         raise SystemExit(
-            f"expected score_x/score_z records, got {field_x!r}/{field_z!r}"
+            f"expected gaussian/gaussian_noised records, got {field_x!r}/{field_z!r}"
         )
     if _config_without_field(records_x[0]) != _config_without_field(records_z[0]):
-        raise SystemExit("the arms differ in more than field_kind")
+        raise SystemExit("the arms differ in more than field_config.noised")
     temperature_x = _temperature(records_x[0])
     temperature_z = _temperature(records_z[0])
     if not math.isclose(temperature_x, temperature_z):
         raise SystemExit(
-            f"the arms use different temperatures: {temperature_x} vs {temperature_z}"
+            f"the arms use different sigma values: {temperature_x} vs {temperature_z}"
         )
     seeds_x = {int(record["draw"]) for record in records_x}
     seeds_z = {int(record["draw"]) for record in records_z}
@@ -377,14 +385,17 @@ def main(argv: list[str] | None = None) -> int:
     with csv_path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
         writer.writerow(["field", "seed", *metrics])
-        for field, records in (("score_x", records_x), ("score_z", records_z)):
+        for field, records in (("gaussian", records_x), ("gaussian_noised", records_z)):
             for record in records:
                 writer.writerow(
                     [field, int(record["draw"]), *(_metric(record, key) for key in metrics)]
                 )
 
-    print(f"\nfield comparison: temperature={temperature_x:g}, seed={args.seed}")
-    print(f"{'metric':24s} {'score_x':>22s} {'score_z':>22s} {'delta (z-x)':>18s}")
+    print(f"\nfield comparison: sigma={temperature_x:g}, seed={args.seed}")
+    print(
+        f"{'metric':24s} {'gaussian':>22s} {'gaussian_noised':>22s} "
+        f"{'delta (noised-clean)':>22s}"
+    )
     for key in metrics:
         mean_x, sd_x = _summary(records_x, key)
         mean_z, sd_z = _summary(records_z, key)
@@ -398,9 +409,9 @@ def main(argv: list[str] | None = None) -> int:
         payload_x, payload_z, seed=args.seed, temperature=temperature_x
     ):
         print(
-            f"  step {int(row['step']):5d}: |Vx| {row['norm_x']:.4f}, "
-            f"|Vz| {row['norm_z']:.4f}, |Vz-Vx| {row['diff_norm']:.4f} "
-            f"({row['relative_diff']:.1%} of |Vx|), cosine {row['cosine']:.4f}"
+            f"  step {int(row['step']):5d}: |V(x)| {row['norm_x']:.4f}, "
+            f"|V(z)| {row['norm_z']:.4f}, |V(z)-V(x)| {row['diff_norm']:.4f} "
+            f"({row['relative_diff']:.1%} of |V(x)|), cosine {row['cosine']:.4f}"
         )
     print(f"\nsaved {png}")
     print(f"saved {csv_path}")

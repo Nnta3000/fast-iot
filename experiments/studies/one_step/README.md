@@ -14,7 +14,7 @@ CIFAR/ImageNet and not a pretrained feature encoder.
 | --- | --- | --- |
 | `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
 
-The same study also holds the first isolated field comparison: `score_x` versus `score_z` with
+The same study also holds the first isolated field comparison: `gaussian` versus `gaussian_noised` with
 the same Gaussian kernel, sigma, normalization, negatives and scale. It is a diagnostic, not a
 paper figure; see the study README.
 
