@@ -159,8 +159,9 @@ Rules:
   the general trainer and not a rename of all flow-matching variants.
 - `trainers/drift/DriftTrainer`: one-step generator, generated batch as negatives, `n_pos` real
   positives, kernel drifting field in feature space, `MSE(x, sg(x+V))`, one forward pass at
-  sampling. `DriftTrainerConfig` has temperatures and `n_pos`; the first slice uses identity
-  features. It does not consume a coupling.
+  sampling. Sampling reads the evaluation EMA, not the raw model that produced the negatives.
+  `DriftTrainerConfig` has temperatures and `n_pos`; the first slice uses identity features. It
+  does not consume a coupling.
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.
 - `LearnedCostTrainer`: two optimisers (velocity + cost), differentiable plan from
   `couplings.learned.sinkhorn_plan_torch`; the cost network is injected at construction

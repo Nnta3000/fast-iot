@@ -71,6 +71,23 @@ def test_drift_trainer_one_step() -> None:
     assert np.all(np.isfinite(samples))
 
 
+def test_drift_sample_uses_the_evaluation_ema() -> None:
+    """EN: sampling reads the EMA, not the raw model that generated the negatives.
+    CN: 采样读取 EMA，而不是生成负样本的原始模型。"""
+    dataset = build_dataset(
+        DatasetSpec(kind="two_moons", dim=2, n_train=64, n_eval=32)
+    )
+    config = DriftTrainerConfig(batch_size=8, n_pos=8, temperatures=(0.2,), log_every=1)
+    trainer = DriftTrainer(_generator(), config, device="cpu")
+    trainer.fit(dataset, None, steps=1, seed=0, batch_size=8, device="cpu")
+    before = trainer.sample(5, seed=3)
+    with torch.no_grad():
+        for parameter in trainer.model.parameters():
+            parameter.add_(1.0)
+    after = trainer.sample(5, seed=3)
+    assert np.allclose(before, after)
+
+
 def test_drift_trainer_rejects_flow_matching_sampler() -> None:
     """EN: drifting is one-step; an NFE grid or Euler sampler is a usage error.
     CN: drifting 是一步式；NFE 网格或 Euler 采样器属于用法错误。"""

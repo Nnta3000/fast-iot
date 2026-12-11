@@ -206,11 +206,13 @@ class DriftTrainer:
         seed: int = 0,
         sampler: str = "one_step",
     ) -> Float[np.ndarray, "n d"]:
-        """Generate `n` samples in one forward pass.
+        """Generate `n` samples from the evaluation EMA in one forward pass.
 
-        EN: Drifting has no ODE; only `steps=1, sampler="one_step"` is valid. The model is
-        restored to its previous train/eval mode afterwards.
-        CN: drifting 没有 ODE，只接受 `steps=1, sampler="one_step"`；采样后恢复原训练/评估模式。
+        EN: Drifting has no ODE; only `steps=1, sampler="one_step"` is valid. The slower EMA is
+        the model used for generation, matching the flow-matching trainers; the raw model keeps
+        producing the negatives during training.
+        CN: drifting 没有 ODE，只接受 `steps=1, sampler="one_step"`。与 flow-matching 训练器一致，
+        采样使用较慢的 EMA；原始模型继续在训练中生成负样本。
         """
         if int(steps) != 1:
             raise ValueError(f"DriftTrainer supports only steps=1, got {steps}")
@@ -220,17 +222,13 @@ class DriftTrainer:
             raise ValueError(f"n must be >= 1, got {n}")
         if self._dim < 1:
             raise RuntimeError("call fit before sample: the data dimension is unknown")
-        was_training = self.model.training
-        self.model.eval()
-        try:
-            generator = torch.Generator(device=self.device).manual_seed(int(seed))
-            epsilon = torch.randn(
-                (int(n), self._dim), generator=generator, device=self.device,
-                dtype=module_dtype(self.model),
-            )
-            return self.model(epsilon).detach().cpu().numpy()
-        finally:
-            self.model.train(was_training)
+        model = self.ema.model
+        generator = torch.Generator(device=self.device).manual_seed(int(seed))
+        epsilon = torch.randn(
+            (int(n), self._dim), generator=generator, device=self.device,
+            dtype=module_dtype(model),
+        )
+        return model(epsilon).detach().cpu().numpy()
 
     # ------------------------------------------------------------------ checkpoint
 
