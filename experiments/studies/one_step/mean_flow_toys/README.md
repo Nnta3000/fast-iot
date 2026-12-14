@@ -1,7 +1,7 @@
 # mean_flow_toys — first MeanFlow check on the native 2-D toys
 
-**Status: basic check, one seed, not a paper reproduction.** This is a small diagnostic for the
-new `MeanFlowTrainer`, not the cross-method comparison study.
+**Status: under-budget negative observation, one seed, not a paper reproduction.** This is a
+small diagnostic for the new `MeanFlowTrainer`, not the cross-method comparison study.
 
 ## Question
 
@@ -49,23 +49,48 @@ same directory (git-ignored).
 | eight-Gaussians | 0.08602 | 0.00120 | 0.51161 | 0.09619 | 8.9796 |
 | checkerboard4 | 0.01779 | 0.00173 | 0.23034 | 0.04785 | 7.1286 |
 
-The visual makes the failure mode clear:
+Observed distribution:
 
 - **two-moons:** the generated cloud covers both moons and the gap between them; it is a broad
   blob, not a thin two-moon shape.
 - **eight-Gaussians:** the generated cloud fills the interior of the ring and leaves the eight
-  target modes as local peaks; it has not collapsed to one mode, but it is far too diffuse.
+  target modes as local peaks; it has not collapsed to one mode, but it is diffuse.
 - **checkerboard4:** the generated cloud is a broad central mass over the board; it does not
   concentrate on the eight black cells.
 
-This is a **negative basic check**: the one-step sampler and the training loop run, but at this
-budget the distribution is not competitive with the target. It is not evidence about the paper's
-method at its intended scale, and it is not a comparison against drift or CFM.
+At this budget the one-step sampler and the training loop run, but the distribution is not close
+to the target. This is an under-budget observation, not evidence about the paper's method at its
+intended scale, and not a comparison against drift or CFM.
+
+## What this does not establish
+
+- **`r=t` loss decreasing is expected.** Training only on `r=t` is essentially Flow Matching, so a
+  falling loss is not evidence about the full-region objective; its one-step sample at `(0,1)` is
+  an untrained corner.
+- **Single-batch losses are noisy.** The logged values are instantaneous batch losses every 500
+  steps, not a windowed average, and the v-space loss has a nonzero floor. They should not be read
+  as a convergence curve without a moving average.
+- **The budget is small.** 5 000 Adam steps at `1e-4` are not the paper's recipe (`1e-3`,
+  Muon; 160–360 epochs for images). The native result should be re-run with a longer budget and
+  clipping before drawing conclusions.
+- **Small-`t` blow-up is unlikely.** With `logit-normal(0.8,0.8)`, `P(t<0.1)` is about `1e-4`.
+  The inference corner `(0,1)` has low training mass, which is the more relevant coverage issue.
+- **The JVP check only verifies PyTorch's JVP.** It does not test the whole x→u→V pipeline; the
+  Gaussian oracle test is still needed.
+- **The native toys are not the paper's test.** The paper's claim concerns a low-dimensional
+  manifold embedded in high dimensions; the projected Swiss-roll study is the relevant one.
+
+## Next
+
+`experiments/studies/one_step/mean_flow_swiss_roll/` is the first paper-relevant test: a 2-D
+Swiss roll projected to `D=2/16/512`, x vs u, with ambient metrics plus the residual to the
+target's 2-D PCA subspace. It reproduces the expected trend: at `D=512`, x-prediction has
+residual `3.4e-3` and energy `0.024`, while u-prediction has residual `4.5e2` and energy `10.2`.
 
 ## Caveats
 
 - One seed, 5 000 steps, one architecture; no error bars.
 - Native 2-D targets, not the paper's projected Swiss-roll toy.
-- Full `(r,t)` training is unstable at this budget in the current implementation; only the
-  `r=t` diagnostic trains smoothly. That is a property of this check, not the paper's claim.
+- Full `(r,t)` training is unstable at this budget and learning rate; that is an observation about
+  this configuration, not a statement about the method.
 - No pixel DiT, LPIPS/ConvNeXt, Muon, CFG or ImageNet.

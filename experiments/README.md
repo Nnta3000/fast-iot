@@ -52,7 +52,8 @@ experiments/
 │   │   └── cost_learning/       learned cost on toys (soft-target / anchor arms)
 │   └── one_step/
 │       ├── drifting_two_gaussians/  Gaussian -> two-Gaussian drifting toy (2-D)
-│       └── mean_flow_toys/          MeanFlow basic check on native 2-D toys
+│       ├── mean_flow_toys/          MeanFlow basic check on native 2-D toys
+│       └── mean_flow_swiss_roll/    MeanFlow x-vs-u on projected Swiss rolls
 ├── benchmarks/                  frozen cross-method contract (PROTOCOL.md)
 ├── theory/                      CONVERGENCE_PROOF.typ, HierarchicalIOT.typ
 ├── reports/                     citable results; reports/README.md is the index
@@ -135,7 +136,8 @@ compare.
 | subdirectory | question | report |
 |---|---|---|
 | `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
-| `mean_flow_toys/` | does the current MeanFlowTrainer produce a usable one-step distribution on the native 2-D toys? | `mean_flow_toys/README.md` (basic check, negative) |
+| `mean_flow_toys/` | does the current MeanFlowTrainer produce a usable one-step distribution on the native 2-D toys? | `mean_flow_toys/README.md` (under-budget observation) |
+| `mean_flow_swiss_roll/` | does x-prediction stay on a projected Swiss-roll manifold and beat u-prediction as D grows? | `mean_flow_swiss_roll/README.md` (paper-relevant check) |
 
 Records are under `out/one_step/` (git-ignored). The drifting figure is `F15_drift_two_gaussians`;
 the same study has the first isolated `gaussian` vs `gaussian_noised` field diagnostic. The
