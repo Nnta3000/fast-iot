@@ -165,9 +165,9 @@ def main(argv: list[str] | None = None) -> int:
             ax.tick_params(labelsize=6.5)
             ax.set_title(title, fontsize=7.5)
             if row == 0:
-                ax.set_ylabel(f"D={dim}\nPC$_2$", fontsize=8)
+                ax.set_ylabel(f"D={dim}\n$x_2$", fontsize=8)
             if row == 2:
-                ax.set_xlabel("PC$_1$")
+                ax.set_xlabel("$x_1$")
         for prediction in ("x", "u"):
             record = _record(records, dim, prediction)
             if record is None:
