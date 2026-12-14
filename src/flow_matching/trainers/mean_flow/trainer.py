@@ -22,7 +22,14 @@ from jaxtyping import Float
 from torch import Tensor, nn
 
 from ...config import MeanFlowTrainerConfig
-from ...contracts import Coupling, Dataset, TrainHook, TrainResult, TrainStats
+from ...contracts import (
+    Coupling,
+    Dataset,
+    MeanFlowModel,
+    TrainHook,
+    TrainResult,
+    TrainStats,
+)
 from ..base import (
     EMA,
     finite_or_nan,
@@ -33,6 +40,8 @@ from ..base import (
     save_checkpoint,
     total_grad_norm,
 )
+from ..drift import DriftField, build_drift_field
+from .drift import sample_drift_times, two_time_drift_loss
 
 __all__ = ["MeanFlowTrainer", "sample_mean_flow_times"]
 
@@ -97,19 +106,23 @@ class MeanFlowTrainer:
     EN: The model must expose `prediction` (`"x"` or `"u"`). Both variants use independent
     data/noise pairs; a coupling is rejected because the current `CouplingContext.model` is a
     `VelocityModel`, not a two-time MeanFlow model. Sampling reads the EMA and performs one
-    forward pass.
+    forward pass. When `config.drift` is set, a separate group batch adds the two-time drift
+    loss; the pMF batch keeps its per-sample `(t, r)` sampler.
     CN: 模型必须暴露 `prediction`（`"x"` 或 `"u"`）。两个变体都使用独立的数据/噪声配对；拒绝
     coupling，因为当前 `CouplingContext.model` 是 `VelocityModel`，不是两时间 MeanFlow 模型。
-    采样读取 EMA 并执行一次前向。
+    采样读取 EMA 并执行一次前向。设置 `config.drift` 时，独立的组批次会加入两时间漂移损失；
+    pMF 批次保留逐样本 `(t,r)` 采样器。
     """
 
     model: nn.Module
+    flow_model: MeanFlowModel
 
     def __init__(
         self,
         model: nn.Module,
         config: MeanFlowTrainerConfig,
         *,
+        field: DriftField | None = None,
         device: str = "auto",
     ) -> None:
         self.model = require_trainable(model, name="model")
@@ -119,15 +132,31 @@ class MeanFlowTrainer:
                 "model.prediction and config.prediction must match; got "
                 f"{prediction!r} and {config.prediction!r}"
             )
+        if not isinstance(self.model, MeanFlowModel):
+            raise TypeError("model must satisfy the MeanFlowModel protocol")
+        self.flow_model = self.model
         self.config = config
         self.device = resolve_device(device)
         self.model.to(self.device)
         self.ema = EMA(self.model, config.ema_decay)
         self.optimiser = torch.optim.Adam(self.model.parameters(), lr=config.lr)
+        if config.drift is None:
+            if field is not None:
+                raise ValueError("a drift field requires config.drift")
+            self.drift_field: DriftField | None = None
+        else:
+            self.drift_field = (
+                field
+                if field is not None
+                else build_drift_field(config.drift.field_config)
+            )
         self._step = 0
         self._dim = int(getattr(self.model, "dim", 0))
         self._last_loss = math.nan
         self._last_grad_norm = math.nan
+        self._last_pmf_loss = math.nan
+        self._last_drift_loss = math.nan
+        self._last_drift_norm = math.nan
 
     # ------------------------------------------------------------------ fit
 
@@ -170,6 +199,11 @@ class MeanFlowTrainer:
         rng = np.random.default_rng(int(seed))
         noise_generator = torch.Generator(device=self.device).manual_seed(int(seed))
         time_generator = torch.Generator(device=self.device).manual_seed(int(seed) + 1)
+        drift_rng = np.random.default_rng(int(seed) + 2)
+        drift_noise_generator = torch.Generator(device=self.device).manual_seed(int(seed) + 3)
+        drift_time_generator = torch.Generator(device=self.device).manual_seed(int(seed) + 4)
+        positive_rng = np.random.default_rng(int(seed) + 5)
+        positive_noise_generator = torch.Generator(device=self.device).manual_seed(int(seed) + 6)
         history: list[TrainStats] = []
         if steps == 0:
             return self._result(history)
@@ -197,7 +231,79 @@ class MeanFlowTrainer:
             view_t = t[:, None]
             z = (1.0 - view_t) * x + view_t * epsilon
             v = epsilon - x
-            loss = self._mean_flow_loss(z, r, t, v)
+            pmf_loss = self._mean_flow_loss(z, r, t, v)
+            loss = pmf_loss
+            self._last_pmf_loss = finite_or_nan(pmf_loss.detach())
+            self._last_drift_loss = 0.0
+            self._last_drift_norm = math.nan
+            drift_valid_fraction = 0.0
+            drift_t_mean = math.nan
+            drift_r_mean = math.nan
+            drift_scale_mean = math.nan
+            drift_weight = 0.0
+            finished = self._step + offset + 1
+
+            drift_config = self.config.drift
+            if (
+                drift_config is not None
+                and drift_config.weight > 0.0
+                and finished > drift_config.warmup_steps
+            ):
+                drift_field = self.drift_field
+                if drift_field is None:
+                    raise RuntimeError("drift config is set but no drift field was built")
+                n_groups = drift_config.batch_size // drift_config.group_size
+                drift_np = dataset.sample(
+                    drift_config.batch_size, split="train", rng=drift_rng
+                )
+                drift_x = torch.as_tensor(
+                    drift_np, dtype=dtype, device=self.device
+                ).view(n_groups, drift_config.group_size, self._dim)
+                drift_epsilon = torch.randn(
+                    (n_groups, drift_config.group_size, self._dim),
+                    generator=drift_noise_generator,
+                    device=self.device,
+                    dtype=dtype,
+                )
+                positive_np = dataset.sample(
+                    n_groups * drift_config.positives,
+                    split="train",
+                    rng=positive_rng,
+                )
+                positive_x = torch.as_tensor(
+                    positive_np, dtype=dtype, device=self.device
+                ).view(n_groups, drift_config.positives, self._dim)
+                positive_epsilon = torch.randn(
+                    (n_groups, drift_config.positives, self._dim),
+                    generator=positive_noise_generator,
+                    device=self.device,
+                    dtype=dtype,
+                )
+                times = sample_drift_times(
+                    n_groups,
+                    config=drift_config,
+                    generator=drift_time_generator,
+                    device=self.device,
+                    dtype=dtype,
+                )
+                drift_loss, drift_diagnostics = two_time_drift_loss(
+                    self.flow_model,
+                    drift_field,
+                    drift_config,
+                    x=drift_x,
+                    epsilon=drift_epsilon,
+                    positive_x=positive_x,
+                    positive_epsilon=positive_epsilon,
+                    times=times,
+                )
+                drift_weight = float(drift_config.weight)
+                loss = pmf_loss + drift_weight * drift_loss
+                self._last_drift_loss = finite_or_nan(drift_loss.detach())
+                self._last_drift_norm = drift_diagnostics.drift_norm
+                drift_valid_fraction = drift_diagnostics.valid_fraction
+                drift_t_mean = drift_diagnostics.t_mean
+                drift_r_mean = drift_diagnostics.r_mean
+                drift_scale_mean = drift_diagnostics.scale_mean
 
             self.optimiser.zero_grad(set_to_none=True)
             loss.backward()
@@ -211,7 +317,6 @@ class MeanFlowTrainer:
             self.ema.update()
             self._last_loss = finite_or_nan(loss.detach())
             self._last_grad_norm = grad_norm
-            finished = self._step + offset + 1
             if finished % self.config.log_every == 0 or offset == steps - 1:
                 stats = TrainStats(
                     step=finished,
@@ -223,6 +328,14 @@ class MeanFlowTrainer:
                         "t_mean": float(t.mean()),
                         "r_mean": float(r.mean()),
                         "r_equal_fraction": float((r == t).to(dtype).mean()),
+                        "pmf_loss": self._last_pmf_loss,
+                        "drift_loss": self._last_drift_loss,
+                        "drift_norm": self._last_drift_norm,
+                        "drift_weight": drift_weight,
+                        "drift_valid_fraction": drift_valid_fraction,
+                        "drift_t_mean": drift_t_mean,
+                        "drift_r_mean": drift_r_mean,
+                        "drift_scale_mean": drift_scale_mean,
                     },
                 )
                 history.append(stats)
@@ -289,6 +402,9 @@ class MeanFlowTrainer:
             metrics={
                 "final_loss": self._last_loss,
                 "grad_norm": self._last_grad_norm,
+                "pmf_loss": self._last_pmf_loss,
+                "drift_loss": self._last_drift_loss,
+                "drift_norm": self._last_drift_norm,
             },
             history=tuple(history),
         )

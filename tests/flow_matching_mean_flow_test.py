@@ -18,6 +18,8 @@ import torch
 
 from flow_matching.config import (
     DatasetSpec,
+    LaplacianDriftConfig,
+    MeanFlowDriftConfig,
     MeanFlowTrainerConfig,
     MetricConfig,
     ModelConfig,
@@ -27,8 +29,16 @@ from flow_matching.data import build_dataset
 from flow_matching.experiment import run_experiment
 from flow_matching.config import Arm, ExperimentSpec
 from flow_matching.models import MeanFlowMLP, build_mean_flow_model
+from flow_matching.models.mean_flow import flow_map
 from flow_matching.trainers import MeanFlowTrainer, build_trainer
-from flow_matching.trainers.mean_flow import sample_mean_flow_times
+from flow_matching.trainers.drift import DriftField, LaplacianDriftField, compute_drift
+from flow_matching.trainers.mean_flow import (
+    DriftTimes,
+    median_pairwise_scale,
+    sample_drift_times,
+    sample_mean_flow_times,
+    two_time_drift_loss,
+)
 
 
 def _model(
@@ -76,7 +86,7 @@ def test_mean_flow_model_shapes(prediction: MeanFlowPrediction) -> None:
 class _LinearXModel(torch.nn.Module):
     """x(z,r,t) = z - t * velocity, whose average velocity is constant."""
 
-    prediction = "x"
+    prediction: MeanFlowPrediction = "x"
 
     def __init__(self, velocity: torch.Tensor) -> None:
         super().__init__()
@@ -111,7 +121,7 @@ def test_mean_flow_jvp_is_zero_for_constant_velocity() -> None:
 class _GaussianXModel(torch.nn.Module):
     """x-model whose induced average velocity is the analytic Gaussian-path solution."""
 
-    prediction = "x"
+    prediction: MeanFlowPrediction = "x"
 
     def __init__(self, sigma_data: float, dim: int = 3) -> None:
         super().__init__()
@@ -152,6 +162,144 @@ def test_mean_flow_pipeline_matches_gaussian_oracle() -> None:
     )
     loss = trainer._mean_flow_loss(z, r, t, v)  # noqa: SLF001 - the pipeline is the test
     assert float(loss) < 1.0e-10
+
+
+def test_flow_map_identities() -> None:
+    """EN: the flow map is the identity on r=t and the one-step generator at (0,1).
+    CN: 流映射在 r=t 时是恒等映射，在 (0,1) 时是一步生成器。"""
+    torch.manual_seed(0)
+    z = torch.randn(7, 3)
+    t = 0.2 + 0.7 * torch.rand(7)
+    for prediction in ("x", "u"):
+        model = _model(prediction=prediction, dim=3, hidden=8)
+        identity = flow_map(model, z, t, t)
+        assert torch.allclose(identity, z, atol=1e-6)
+        one_step = flow_map(
+            model,
+            z,
+            torch.zeros_like(t),
+            torch.ones_like(t),
+        )
+        output = model(z, torch.zeros_like(t), torch.ones_like(t))
+        expected = output if prediction == "x" else z - output
+        assert torch.allclose(one_step, expected, atol=1e-6)
+
+
+def test_flow_map_matches_gaussian_oracle() -> None:
+    """EN: the flow map reproduces the analytic Gaussian map (sigma_r / sigma_t) z.
+    CN: 流映射复现高斯路径的解析映射 (sigma_r / sigma_t) z。"""
+    dtype = torch.float64
+    torch.manual_seed(1)
+    z = torch.randn(9, 3, dtype=dtype)
+    r = 0.4 * torch.rand(9, dtype=dtype)
+    t = r + 0.2 + 0.4 * torch.rand(9, dtype=dtype)
+    data_sigma = 0.7
+    sigma_t = torch.sqrt((1.0 - t).square() * data_sigma**2 + t.square())
+    sigma_r = torch.sqrt((1.0 - r).square() * data_sigma**2 + r.square())
+    model = _GaussianXModel(data_sigma, dim=3).to(dtype=dtype)
+    value = flow_map(model, z, r, t)
+    expected = (sigma_r / sigma_t)[:, None] * z
+    assert torch.allclose(value, expected, atol=1e-10)
+
+
+def test_drift_time_sampler_modes() -> None:
+    """EN: corner, r0 and all modes produce valid grouped pairs and respect the gap.
+    CN: corner、r0 与 all 模式产生合法的组配对，并遵守间隔约束。"""
+    generator = torch.Generator().manual_seed(3)
+    corner = MeanFlowDriftConfig(pair_mode="corner")
+    times = sample_drift_times(
+        4,
+        config=corner,
+        generator=generator,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+    )
+    assert torch.allclose(times.t, torch.ones_like(times.t))
+    assert torch.allclose(times.r, torch.zeros_like(times.r))
+
+    r0 = MeanFlowDriftConfig(pair_mode="r0", corner_prob=0.0)
+    times = sample_drift_times(
+        256,
+        config=r0,
+        generator=generator,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+    )
+    assert torch.allclose(times.r, torch.zeros_like(times.r))
+    assert bool((times.t >= r0.min_time).all()) and bool((times.t <= 1.0).all())
+    assert bool((times.t >= r0.min_gap).all())
+
+    all_pairs = MeanFlowDriftConfig(pair_mode="all", corner_prob=0.0, r_zero_prob=0.0)
+    times = sample_drift_times(
+        256,
+        config=all_pairs,
+        generator=generator,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+    )
+    assert bool((times.r >= 0.0).all()) and bool((times.r <= times.t).all())
+    assert bool((times.t - times.r >= all_pairs.min_gap - 1e-7).all())
+
+
+def test_median_pairwise_scale_and_degenerate_group() -> None:
+    """EN: the per-group scale is the median distance and stays positive for duplicates.
+    CN: 每组尺度是中位距离，重复点也保持正值。"""
+    positives = torch.tensor(
+        [
+            [[0.0, 0.0], [3.0, 0.0], [0.0, 4.0]],
+            [[1.0, 1.0], [1.0, 1.0], [1.0, 1.0]],
+        ]
+    )
+    scale = median_pairwise_scale(positives)
+    assert torch.allclose(scale[0], torch.tensor(4.0), atol=1e-6)
+    assert float(scale[1]) > 0.0
+
+
+def test_two_time_drift_loss_corner_is_plain_drifting() -> None:
+    """EN: at (0,1) the normalized group loss is exactly the drifting regression.
+    CN: 在 (0,1) 处，归一化组损失就是普通 drifting 回归。"""
+    torch.manual_seed(4)
+    velocity = torch.tensor([0.5, -0.25])
+    model = _LinearXModel(velocity)
+    config = MeanFlowDriftConfig(
+        pair_mode="corner",
+        batch_size=4,
+        group_size=2,
+        positives=2,
+        min_gap=0.05,
+        field_config=LaplacianDriftConfig(temperatures=(0.1,)),
+    )
+    x = torch.tensor([[[0.0, 0.0], [1.0, 1.0]]])
+    epsilon = torch.tensor([[[2.0, 0.0], [0.0, 2.0]]])
+    positive_x = torch.tensor([[[0.25, 0.5], [-0.5, 1.0]]])
+    positive_epsilon = torch.zeros_like(positive_x)
+    times = DriftTimes(t=torch.ones(1), r=torch.zeros(1))
+    loss, diagnostics = two_time_drift_loss(
+        model,
+        _field(),
+        config,
+        x=x,
+        epsilon=epsilon,
+        positive_x=positive_x,
+        positive_epsilon=positive_epsilon,
+        times=times,
+    )
+    y = epsilon - velocity
+    scale = median_pairwise_scale(positive_x)
+    y_norm = (y / scale[0])[0]
+    pos_norm = (positive_x / scale[0])[0]
+    drift = compute_drift(
+        y_norm.detach(), pos_norm, y_norm.detach(), temperature=0.1
+    )
+    expected = ((y_norm - (y_norm.detach() + drift).detach()) ** 2).mean()
+    assert torch.allclose(loss, expected, atol=1e-6)
+    assert diagnostics.valid_fraction == 1.0
+
+
+def _field() -> DriftField:
+    """EN: the Laplacian field used by the corner equivalence test.
+    CN: 角点等价性测试使用的 Laplacian 场。"""
+    return LaplacianDriftField(temperature=0.1)
 
 
 def test_mean_flow_model_rejects_bad_interval() -> None:
@@ -198,6 +346,24 @@ def test_mean_flow_config_validation() -> None:
         MeanFlowTrainerConfig(corner_prob=-0.1)
     with pytest.raises(ValueError, match="grad_clip"):
         MeanFlowTrainerConfig(grad_clip=-1.0)
+    with pytest.raises(TypeError, match="MeanFlowDriftConfig"):
+        MeanFlowTrainerConfig(drift=object())  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="weight"):
+        MeanFlowDriftConfig(weight=-1.0)
+    with pytest.raises(ValueError, match="pair_mode"):
+        MeanFlowDriftConfig(pair_mode="bad")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="group_size"):
+        MeanFlowDriftConfig(group_size=1)
+    with pytest.raises(ValueError, match="divisible"):
+        MeanFlowDriftConfig(batch_size=6, group_size=4)
+    with pytest.raises(ValueError, match="positives"):
+        MeanFlowDriftConfig(positives=1)
+    with pytest.raises(ValueError, match="min_gap"):
+        MeanFlowDriftConfig(min_gap=1.0)
+    with pytest.raises(ValueError, match="feature_kind"):
+        MeanFlowDriftConfig(feature_kind="encoder")
+    with pytest.raises(ValueError, match="r_thr"):
+        MeanFlowDriftConfig(r_thr=0.0)
 
 
 def test_time_sampler_boundary_options() -> None:
@@ -248,6 +414,43 @@ def test_mean_flow_trainer_one_step_and_sample(prediction: MeanFlowPrediction) -
     assert np.all(np.isfinite(samples))
 
 
+def test_mean_flow_trainer_with_two_time_drift_smoke() -> None:
+    """EN: the all-(r,t) drift term trains two finite steps and keeps sampling finite.
+    CN: 全 (r,t) 漂移项能完成两步有限训练，并保持采样有限。"""
+    drift = MeanFlowDriftConfig(
+        weight=0.1,
+        pair_mode="all",
+        batch_size=8,
+        group_size=4,
+        positives=8,
+        field_config=LaplacianDriftConfig(temperatures=(0.1,)),
+        warmup_steps=0,
+    )
+    config = MeanFlowTrainerConfig(
+        batch_size=8,
+        lr=1e-2,
+        log_every=1,
+        prediction="x",
+        grad_clip=1.0,
+        drift=drift,
+    )
+    trainer = MeanFlowTrainer(_model(), config, device="cpu")
+    result = trainer.fit(
+        _dataset(),
+        None,
+        steps=2,
+        seed=0,
+        batch_size=8,
+        device="cpu",
+    )
+    assert np.isfinite(result.final_loss)
+    assert np.isfinite(result.metrics["drift_loss"])
+    assert result.metrics["drift_norm"] >= 0.0
+    samples = trainer.sample(5, seed=0)
+    assert samples.shape == (5, 2)
+    assert np.all(np.isfinite(samples))
+
+
 def test_mean_flow_trainer_rejects_coupling_and_nfe() -> None:
     """EN: MeanFlow uses independent pairs and one forward pass at sampling.
     CN: MeanFlow 使用独立配对，采样为一次前向。"""
@@ -292,8 +495,8 @@ def test_mean_flow_checkpoint_round_trip() -> None:
 
 
 def test_mean_flow_hydra_loader() -> None:
-    """EN: the config loader accepts the mean_flow trainer kind.
-    CN: 配置加载器接受 mean_flow 训练器类型。"""
+    """EN: the config loader accepts the mean_flow trainer kind and a nested drift config.
+    CN: 配置加载器接受 mean_flow 训练器类型与嵌套 drift 配置。"""
     from flow_matching.hydra_config import _trainer_from_raw
 
     trainer = _trainer_from_raw(
@@ -301,6 +504,25 @@ def test_mean_flow_hydra_loader() -> None:
     )
     assert isinstance(trainer, MeanFlowTrainerConfig)
     assert trainer.prediction == "u"
+
+    loaded = _trainer_from_raw(
+        {
+            "kind": "mean_flow",
+            "batch_size": 4,
+            "drift": {
+                "weight": 0.2,
+                "pair_mode": "corner",
+                "batch_size": 8,
+                "group_size": 4,
+                "positives": 4,
+                "field_config": {"kind": "laplacian", "temperatures": [0.1]},
+            },
+        }
+    )
+    assert isinstance(loaded, MeanFlowTrainerConfig)
+    assert isinstance(loaded.drift, MeanFlowDriftConfig)
+    assert isinstance(loaded.drift.field_config, LaplacianDriftConfig)
+    assert loaded.drift.field_config.temperatures == (0.1,)
 
 
 def test_mean_flow_factory_and_experiment(tmp_path: Path) -> None:

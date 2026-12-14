@@ -25,6 +25,7 @@ from .config import (
     GaussianDriftConfig,
     LaplacianDriftConfig,
     LearnedCostTrainerConfig,
+    MeanFlowDriftConfig,
     MeanFlowTrainerConfig,
     MetricConfig,
     ModelConfig,
@@ -87,6 +88,18 @@ def _field_config_from_raw(value: object) -> FieldConfig:
     raise ValueError(f"unknown field kind {kind!r}")
 
 
+def _mean_flow_drift_from_raw(value: object) -> MeanFlowDriftConfig:
+    """Build a frozen MeanFlow drift config from a Hydra/YAML mapping."""
+    if isinstance(value, MeanFlowDriftConfig):
+        return value
+    raw = _as_mapping(value, name="trainer.drift")
+    values = dict(raw)
+    field_raw = values.get("field_config")
+    if field_raw is not None:
+        values["field_config"] = _field_config_from_raw(field_raw)
+    return MeanFlowDriftConfig(**values)  # type: ignore[arg-type]
+
+
 def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
     """Build the concrete trainer config selected by `kind`."""
     values = dict(raw)
@@ -104,6 +117,9 @@ def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
             values["field_config"] = _field_config_from_raw(field_raw)
         return DriftTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "mean_flow":
+        drift_raw = values.get("drift")
+        if drift_raw is not None:
+            values["drift"] = _mean_flow_drift_from_raw(drift_raw)
         return MeanFlowTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "weighted_cfm":
         return WeightedCFMTrainerConfig(**values)  # type: ignore[arg-type]

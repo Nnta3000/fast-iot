@@ -16,10 +16,10 @@ from jaxtyping import Float
 from torch import nn
 
 from ..config import ModelConfig
-from ..contracts import MeanFlowPrediction
+from ..contracts import MeanFlowModel, MeanFlowPrediction
 from .mlp import fourier_time_features
 
-__all__ = ["MeanFlowMLP", "build_mean_flow_model"]
+__all__ = ["MeanFlowMLP", "build_mean_flow_model", "flow_map"]
 
 _ACTIVATIONS: dict[str, type[nn.Module]] = {
     "silu": nn.SiLU,
@@ -116,6 +116,49 @@ class MeanFlowMLP(nn.Module):
             dim=1,
         )
         return self.net(features)
+
+
+def flow_map(
+    model: MeanFlowModel,
+    z: Float[torch.Tensor, "b d"],
+    r: Float[torch.Tensor, " b"],
+    t: Float[torch.Tensor, " b"],
+) -> Float[torch.Tensor, "b d"]:
+    """Evaluate the two-time flow map `F(z, r, t)`.
+
+    EN: For x-prediction, `F = (r/t) z + (1-r/t) x`; for u-prediction,
+    `F = z - (t-r) u`. The map satisfies `F(z, t, t) = z` and
+    `F(epsilon, 0, 1) = x`. The x branch needs `t > 0` because it divides by `t`.
+    CN: x-prediction 时 `F = (r/t) z + (1-r/t) x`；u-prediction 时 `F = z - (t-r) u`。
+    该映射满足 `F(z,t,t)=z` 与 `F(epsilon,0,1)=x`。x 分支需要 `t>0`，因为要除以 `t`。
+    """
+    if z.ndim != 2:
+        raise ValueError(f"z must have shape (b, d), got {tuple(z.shape)}")
+    if r.ndim != 1 or t.ndim != 1:
+        raise ValueError(
+            f"r and t must have shape (b,), got {tuple(r.shape)} and {tuple(t.shape)}"
+        )
+    if r.shape[0] != z.shape[0] or t.shape[0] != z.shape[0]:
+        raise ValueError(
+            f"r and t must match z's batch size {z.shape[0]}, got "
+            f"{r.shape[0]} and {t.shape[0]}"
+        )
+    if bool((r > t + 1.0e-6).any()):
+        raise ValueError("flow_map requires 0 <= r <= t")
+    prediction = model.prediction
+    if prediction not in ("x", "u"):
+        raise ValueError(f"unknown prediction {prediction!r}")
+    if prediction == "x" and bool((t <= 0.0).any()):
+        raise ValueError("flow_map with prediction='x' requires t > 0")
+    output = model(z, r, t)
+    if output.shape != z.shape:
+        raise RuntimeError(
+            f"MeanFlow model returned {tuple(output.shape)}, expected {tuple(z.shape)}"
+        )
+    if prediction == "x":
+        ratio = r / t
+        return ratio[:, None] * z + (1.0 - ratio[:, None]) * output
+    return z - (t - r)[:, None] * output
 
 
 def build_mean_flow_model(

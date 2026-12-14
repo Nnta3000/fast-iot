@@ -48,7 +48,7 @@ models/               VelocityMLP, DiT; MeanFlowMLP; no training
 couplings/            independent, fixed-random, W2 pool/global, MAC, teacher/reflow
 trainers/flow_matching/ CFM, weighted CFM (mac_topk), learned-cost
 trainers/drift/       one-step kernel drifting (field, features, trainer)
-trainers/mean_flow/   one-step MeanFlow (JVP trainer, time sampler)
+trainers/mean_flow/   one-step MeanFlow (JVP + optional two-time drift)
 metrics/              sliced W2, energy, exact W2, straightness, FID
 logging/              run directory, JSONL, optional TensorBoard
 config.py             component configs and ExperimentConfig
@@ -130,6 +130,8 @@ Rules:
 - `DiT(config)` — patch size, width, depth, image size; used by CIFAR.
 - `MeanFlowMLP(dim, config, prediction="x"|"u")` — two-time model for MeanFlow; input
   `[z, Fourier(r), Fourier(t), t-r]`; satisfies `MeanFlowModel`, not `VelocityModel`.
+- `flow_map(model, z, r, t)` — the two-time map `F = (r/t)z + (1-r/t)x` for x-prediction and
+  `F = z - (t-r)u` for u-prediction; `F(z,t,t)=z`, `F(epsilon,0,1)=x`.
 - `build_mean_flow_model(config, dim, prediction)` — MLP only in this slice; the pixel DiT is a
   future implementation of the same protocol.
 - Tests: output shape, time conditioning changes the output, parameter count sanity, CPU/GPU
@@ -184,6 +186,10 @@ Rules:
   `MSE(V, epsilon-x)`. Sampling is one forward pass at `(r=0, t=1)`. `MeanFlowTrainerConfig`
   selects `prediction="x"|"u"` and the logit-normal `(t,r)` sampler; the trainer rejects a
   coupling because `CouplingContext.model` is a `VelocityModel`, not a two-time MeanFlow model.
+  `MeanFlowDriftConfig` optionally adds a separate grouped drift batch: one `(r,t)` per group,
+  independent positives noised to `r`, features scaled by the median pairwise positive distance,
+  and `MSE(y, sg(y+V))`; `pair_mode="all"` is the full region, `"r0"` and `"corner"` are controls.
+  The pMF batch keeps its per-sample sampler. The main code is `trainers/mean_flow/drift.py`.
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.
 - `LearnedCostTrainer`: two optimisers (velocity + cost), differentiable plan from
   `couplings.learned.sinkhorn_plan_torch`; the cost network is injected at construction

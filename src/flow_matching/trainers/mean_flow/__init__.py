@@ -7,6 +7,21 @@ CN: 一步式 flow 训练器：模型在双时间区间上预测去噪图像场�
 
 from __future__ import annotations
 
+from .drift import (
+    DriftDiagnostics,
+    DriftTimes,
+    median_pairwise_scale,
+    sample_drift_times,
+    two_time_drift_loss,
+)
 from .trainer import MeanFlowTrainer, sample_mean_flow_times
 
-__all__ = ["MeanFlowTrainer", "sample_mean_flow_times"]
+__all__ = [
+    "DriftDiagnostics",
+    "DriftTimes",
+    "MeanFlowTrainer",
+    "median_pairwise_scale",
+    "sample_drift_times",
+    "sample_mean_flow_times",
+    "two_time_drift_loss",
+]

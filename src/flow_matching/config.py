@@ -42,6 +42,7 @@ ModelKind = str
 CouplingKind = str
 TrainerKind = str
 DriftNormalization = Literal["joint", "separate"]
+DriftPairMode = Literal["corner", "r0", "all"]
 MetricKind = str
 PlanSolver = str
 
@@ -158,14 +159,16 @@ class MeanFlowTrainerConfig(TrainerConfig):
     with a uniform-`t`, conditional-uniform-`r` draw (an approximation of the paper's
     longer-training mixture), and `corner_prob` puts explicit mass at the inference corner
     `(r=0, t=1)`. `min_time` keeps the `1/t` x-to-u
-    conversion finite; `grad_clip > 0` clips gradients before the optimiser step. The default
-    Adam learning rate is `1e-4`: the JVP compound field is more sensitive than plain CFM.
+    conversion finite; `grad_clip > 0` clips gradients before the optimiser step. `drift`
+    optionally adds a separate grouped two-time kernel drift batch; see `MeanFlowDriftConfig`.
+    The default Adam learning rate is `1e-4`: the JVP compound field is more sensitive than plain CFM.
     The corresponding `Arm.coupling` must be `None`; MeanFlow uses independent data/noise pairs.
     CN: `prediction="x"` 训练 pMF 的去噪图像参数化；`"u"` 训练 iMF 平均速度基线。`t` 从
     logit-normal 抽取，以 `r_equal_prob` 的概率取 `r=t`，否则在 `[0,t]` 上均匀取 `r`。
     `uniform_prob` 用均匀 `t`、条件均匀 `r` 的配对替换基础配对（近似论文长训练的混合），
     `corner_prob` 在推理角点 `(r=0,t=1)` 放显式质量。`min_time` 保证 x 到 u 的 `1/t` 转换有限；
-    `grad_clip > 0` 在优化器更新前裁剪梯度。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM
+    `grad_clip > 0` 在优化器更新前裁剪梯度。`drift` 可选地加入独立的分组两时间核漂移批次；
+    见 `MeanFlowDriftConfig`。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM
     更敏感。对应的 `Arm.coupling` 必须为 `None`；MeanFlow 使用独立的数据/噪声配对。
     """
 
@@ -179,6 +182,7 @@ class MeanFlowTrainerConfig(TrainerConfig):
     uniform_prob: float = 0.0
     corner_prob: float = 0.0
     grad_clip: float = 0.0
+    drift: MeanFlowDriftConfig | None = None
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -196,6 +200,11 @@ class MeanFlowTrainerConfig(TrainerConfig):
             raise ValueError(f"corner_prob must be in [0, 1], got {self.corner_prob}")
         if self.grad_clip < 0.0:
             raise ValueError(f"grad_clip must be >= 0, got {self.grad_clip}")
+        if self.drift is not None and not isinstance(self.drift, MeanFlowDriftConfig):
+            raise TypeError(
+                f"drift must be a MeanFlowDriftConfig or None, got "
+                f"{type(self.drift).__name__}"
+            )
 
 
 @dataclass(frozen=True)
@@ -302,6 +311,78 @@ class GaussianDriftConfig(FieldConfig):
             raise ValueError(f"sigma must be > 0, got {self.sigma}")
         if not isinstance(self.noised, bool):
             raise TypeError(f"noised must be a bool, got {self.noised!r}")
+
+
+@dataclass(frozen=True)
+class MeanFlowDriftConfig:
+    """Two-time drifting term added to the MeanFlow objective.
+
+    EN: The drift batch is split into groups with one `(r, t)` per group. Positives are
+    independent data/noise draws noised to `r`; negatives are `F_theta(z_t, r, t)`. Features are
+    scaled by the median pairwise distance of the positives, so the kernel bandwidth follows
+    `p_r` rather than the batch's own drift norm. `pair_mode` is `all` for the full region,
+    `r0` for clean-target drift at every `t`, and `corner` for the `(0, 1)` control.
+    CN: 在 MeanFlow 目标上加入两时间漂移项。漂移批次按组划分，每组一个 `(r,t)`。正样本是独立的
+    数据/噪声配对并按 `r` 加噪；负样本是 `F_theta(z_t,r,t)`。特征按正样本的中位两两距离缩放，
+    因此核带宽跟随 `p_r`，而不是批次自身的漂移范数。`pair_mode` 为 `all` 时覆盖完整区域，`r0`
+    时在每个 `t` 使用干净目标，`corner` 是 `(0,1)` 对照。
+    """
+
+    weight: float = 0.1
+    pair_mode: DriftPairMode = "all"
+    batch_size: int = 256
+    group_size: int = 128
+    positives: int = 128
+    field_config: FieldConfig = field(
+        default_factory=lambda: LaplacianDriftConfig(temperatures=(0.1,))
+    )
+    min_gap: float = 0.05
+    min_time: float = 0.1
+    corner_prob: float = 0.1
+    r_zero_prob: float = 0.1
+    warmup_steps: int = 0
+    feature_kind: str = "identity"
+    r_thr: float = 1.0
+
+    def __post_init__(self) -> None:
+        if self.weight < 0.0:
+            raise ValueError(f"weight must be >= 0, got {self.weight}")
+        if self.pair_mode not in ("corner", "r0", "all"):
+            raise ValueError(
+                f"pair_mode must be 'corner', 'r0' or 'all', got {self.pair_mode!r}"
+            )
+        if self.batch_size < 2:
+            raise ValueError(f"batch_size must be >= 2, got {self.batch_size}")
+        if self.group_size < 2:
+            raise ValueError(f"group_size must be >= 2, got {self.group_size}")
+        if self.batch_size % self.group_size != 0:
+            raise ValueError(
+                "batch_size must be divisible by group_size, got "
+                f"{self.batch_size} and {self.group_size}"
+            )
+        if self.positives < 2:
+            raise ValueError(f"positives must be >= 2, got {self.positives}")
+        if not isinstance(self.field_config, FieldConfig):
+            raise TypeError(
+                "field_config must be a FieldConfig, got "
+                f"{type(self.field_config).__name__}"
+            )
+        if not 0.0 <= self.min_gap < 1.0:
+            raise ValueError(f"min_gap must be in [0, 1), got {self.min_gap}")
+        if not 0.0 < self.min_time < 1.0:
+            raise ValueError(f"min_time must be in (0, 1), got {self.min_time}")
+        if not 0.0 <= self.corner_prob <= 1.0:
+            raise ValueError(f"corner_prob must be in [0, 1], got {self.corner_prob}")
+        if not 0.0 <= self.r_zero_prob <= 1.0:
+            raise ValueError(f"r_zero_prob must be in [0, 1], got {self.r_zero_prob}")
+        if self.warmup_steps < 0:
+            raise ValueError(f"warmup_steps must be >= 0, got {self.warmup_steps}")
+        if self.feature_kind != "identity":
+            raise ValueError(
+                f"feature_kind must be 'identity' in this slice, got {self.feature_kind!r}"
+            )
+        if not 0.0 < self.r_thr <= 1.0:
+            raise ValueError(f"r_thr must be in (0, 1], got {self.r_thr}")
 
 
 @dataclass(frozen=True)

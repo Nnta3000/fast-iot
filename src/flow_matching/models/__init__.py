@@ -14,7 +14,7 @@ from __future__ import annotations
 from ..config import ModelConfig
 from .dit import DiT
 from .generator import GeneratorDiT, GeneratorMLP, build_generator
-from .mean_flow import MeanFlowMLP, build_mean_flow_model
+from .mean_flow import MeanFlowMLP, build_mean_flow_model, flow_map
 from .mlp import VelocityMLP
 
 __all__ = [
@@ -27,6 +27,7 @@ __all__ = [
     "build_generator",
     "build_mean_flow_model",
     "build_model",
+    "flow_map",
 ]
 
 
