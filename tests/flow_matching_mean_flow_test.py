@@ -108,6 +108,52 @@ def test_mean_flow_jvp_is_zero_for_constant_velocity() -> None:
     assert torch.allclose(loss, torch.zeros(()), atol=1e-6)
 
 
+class _GaussianXModel(torch.nn.Module):
+    """x-model whose induced average velocity is the analytic Gaussian-path solution."""
+
+    prediction = "x"
+
+    def __init__(self, sigma_data: float, dim: int = 3) -> None:
+        super().__init__()
+        self.sigma_data = float(sigma_data)
+        self.dim = int(dim)
+        self.dummy = torch.nn.Parameter(torch.zeros(()))
+
+    def forward(
+        self,
+        z: torch.Tensor,
+        r: torch.Tensor,
+        t: torch.Tensor,
+    ) -> torch.Tensor:
+        data = self.sigma_data
+        sigma_t = torch.sqrt((1.0 - t).square() * data**2 + t.square())
+        sigma_r = torch.sqrt((1.0 - r).square() * data**2 + r.square())
+        v = z * ((t - (1.0 - t) * data**2) / sigma_t.square())[:, None]
+        gap = t - r
+        safe_gap = gap.clamp_min(1.0e-12)
+        u = z * ((1.0 - sigma_r / sigma_t) / safe_gap)[:, None]
+        u = torch.where(gap[:, None] <= 1.0e-12, v, u)
+        return z - t[:, None] * u
+
+
+def test_mean_flow_pipeline_matches_gaussian_oracle() -> None:
+    """EN: the full x -> u -> JVP -> V pipeline matches the analytic Gaussian velocity.
+    CN: 完整的 x -> u -> JVP -> V 管线与高斯路径的解析速度一致。"""
+    torch.manual_seed(0)
+    dtype = torch.float64
+    z = torch.randn(9, 3, dtype=dtype)
+    r = torch.rand(9, dtype=dtype) * 0.5
+    t = r + 0.15 + torch.rand(9, dtype=dtype) * 0.25
+    data_sigma = 0.7
+    sigma_t = torch.sqrt((1.0 - t).square() * data_sigma**2 + t.square())
+    v = z * ((t - (1.0 - t) * data_sigma**2) / sigma_t.square())[:, None]
+    trainer = MeanFlowTrainer(
+        _GaussianXModel(data_sigma), _config(), device="cpu"
+    )
+    loss = trainer._mean_flow_loss(z, r, t, v)  # noqa: SLF001 - the pipeline is the test
+    assert float(loss) < 1.0e-10
+
+
 def test_mean_flow_model_rejects_bad_interval() -> None:
     """EN: the model enforces the MeanFlow domain 0 <= r <= t.
     CN: 模型强制 MeanFlow 定义域 0 <= r <= t。"""

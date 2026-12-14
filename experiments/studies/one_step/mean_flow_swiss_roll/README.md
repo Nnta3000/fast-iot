@@ -89,6 +89,47 @@ floor is 0.00112 for all three because the projection is isometric.
    an under-budget observation, not evidence against pMF.
 
 
+## Diagnostics
+
+Two follow-ups on the same `D=512` x-prediction model:
+
+### Euler with `r=t`
+
+The learned instantaneous velocity `u(z,t,t)=(z-x(z,t,t))/t` was integrated from `t=1` to `t=0`:
+
+| Euler steps | energy | sliced W2 | residual |
+| ---: | ---: | ---: | ---: |
+| 1 | 0.1707 | 0.0291 | 2.44e-3 |
+| 2 | 0.0510 | 0.0159 | 2.45e-3 |
+| 5 | **0.0243** | **0.0107** | **2.80e-3** |
+| 10 | 0.0367 | 0.0128 | 4.26e-3 |
+| 50 | 0.1850 | 0.0305 | 9.61e-3 |
+
+The 5-step result is the best and is numerically close to the pMF one-step energy (`0.0243`), but the
+1- and 50-step runs are much worse. The 50-step run crosses the training `min_time=0.05`; the 1-step
+run is `x(z, r=t=1)`, not the pMF one-step sample at `(r=0,t=1)`. This diagnostic therefore does
+not cleanly isolate the mean-flow term: the velocity model itself is not converged enough to
+reproduce the roll robustly.
+
+### Coverage near the inference corner
+
+Measured on 200 000 sampler draws:
+
+| quantity | current sampler | 10 % uniform mixture |
+| --- | ---: | ---: |
+| `P(t > 0.95)` | 0.36 % | 0.80 % |
+| `P(t > 0.99)` | 5e-6 | 0.11 % |
+| `P((t > 0.95) & (r < 0.05))` | 1e-4 | 2.2e-4 |
+| `P(r = t)` | 49.9 % | ~50 % |
+
+The one-step corner `(r=0, t=1)` has essentially no training mass. That is a plausible
+contributor to the broad one-step cloud: the model is being asked to extrapolate to a corner it
+almost never sees. The paper's exact sampler is not reproduced here; this coverage is a property
+of the current implementation.
+
+Artifacts: `experiments/out/one_step/mean_flow_swiss_roll/diagnose_D512.json` and
+`diagnose_D512_samples.npz`.
+
 ## Caveats
 
 - One seed and 5 000 steps; no error bars.
