@@ -29,6 +29,9 @@ _SHAPE_CASES: tuple[tuple[DatasetKind, int], ...] = (
     ("gaussian_mixture", 2),
     ("gaussian_mixture", 3),
     ("gaussian_mixture", 8),
+    ("swiss_roll", 2),
+    ("swiss_roll", 8),
+    ("swiss_roll", 512),
 )
 
 
@@ -131,6 +134,44 @@ def test_gaussian_mixture_supports_more_modes_than_dimensions() -> None:
     expected = points.shape[0] / modes
     assert np.all(counts > 0.5 * expected)
     assert np.all(counts < 1.5 * expected)
+
+
+def _pairwise_squared(points: np.ndarray) -> np.ndarray:
+    """EN: pairwise squared distances. CN: 两两平方距离。"""
+    differences = points[:, None, :] - points[None, :, :]
+    return (differences**2).sum(axis=-1)
+
+
+def test_swiss_roll_projection_preserves_intrinsic_distances() -> None:
+    """EN: the fixed orthonormal projection preserves all pairwise distances.
+    CN: 固定正交投影保持所有两两距离。"""
+    data_2d = ToyDataset(DatasetSpec(kind="swiss_roll", dim=2, seed=0)).sample(
+        96, split="train", rng=np.random.default_rng(12)
+    )
+    data_512 = ToyDataset(DatasetSpec(kind="swiss_roll", dim=512, seed=0)).sample(
+        96, split="train", rng=np.random.default_rng(12)
+    )
+    np.testing.assert_allclose(
+        _pairwise_squared(data_2d), _pairwise_squared(data_512), atol=1e-10
+    )
+
+
+def test_swiss_roll_is_rank_two_in_its_ambient_space() -> None:
+    """EN: the 512-D Swiss roll has a two-dimensional support.
+    CN: 512 维 Swiss roll 的支撑是二维的。"""
+    points = ToyDataset(DatasetSpec(kind="swiss_roll", dim=512, seed=0)).sample(
+        512, split="train", rng=np.random.default_rng(13)
+    )
+    centred = points - points.mean(axis=0, keepdims=True)
+    singular = np.linalg.svd(centred, compute_uv=False)
+    assert float(singular[2:].max()) < 1e-10
+
+
+def test_swiss_roll_requires_at_least_two_dimensions() -> None:
+    """EN: a 1-D ambient space cannot contain a Swiss roll.
+    CN: 一维环境空间不能容纳 Swiss roll。"""
+    with pytest.raises(ValueError, match="swiss_roll"):
+        ToyDataset(DatasetSpec(kind="swiss_roll", dim=1))
 
 
 def test_noise_is_additive_gaussian_jitter() -> None:

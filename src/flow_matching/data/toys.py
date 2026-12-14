@@ -1,20 +1,22 @@
 """Toy target distributions for flow-matching experiments.
 
-EN: Four toy targets ported from the existing studies: `two_moons`, `eight_gaussians`,
-`checkerboard4` (from `experiments/studies/flow_matching_headroom/level0_gate.py`) and a
-`gaussian_mixture` whose mode count is `spec.modes`. `sample` is deterministic: it forks the
-caller's generator by `(spec.seed, split)`, so the same starting generator state and split always
-reproduce the same points, while the `train` and `eval` splits never share a random stream.
+EN: Five toy targets ported from the existing studies: `two_moons`, `eight_gaussians`,
+`checkerboard4` (from `experiments/studies/flow_matching_headroom/level0_gate.py`), a
+`gaussian_mixture` whose mode count is `spec.modes`, and a `swiss_roll` projected into
+`spec.dim` dimensions by a fixed column-orthonormal matrix. `sample` is deterministic: it forks
+the caller's generator by `(spec.seed, split)`, so the same starting generator state and split
+always reproduce the same points, while the `train` and `eval` splits never share a random stream.
 
     `spec.noise` is an additive isotropic Gaussian jitter applied after the base target. It is `0`
     by default, which leaves the ported targets exactly as the studies drew them; a positive value
     blurs the target without changing its mode structure.
 
-CN: 四个玩具目标，移植自现有研究：`two_moons`、`eight_gaussians`、`checkerboard4`（来自
-    `experiments/studies/flow_matching_headroom/level0_gate.py`）以及模态数为 `spec.modes` 的
-    `gaussian_mixture`。`sample` 是确定性的：它由 `(spec.seed, split)` 从调用方的生成器分叉，
-    因此相同的起始生成器状态和 split 总是复现相同的点，而 `train` 与 `eval` 两条随机流互不复用。
-    `spec.noise` 是在基础目标之后叠加的各向同性高斯抖动；默认 `0`，与研究的原始抽样完全一致。
+CN: 五个玩具目标，移植自现有研究：`two_moons`、`eight_gaussians`、`checkerboard4`（来自
+    `experiments/studies/flow_matching_headroom/level0_gate.py`）、模态数为 `spec.modes` 的
+    `gaussian_mixture`，以及由固定列正交矩阵投影到 `spec.dim` 维的 `swiss_roll`。`sample` 是确定性的：
+    它由 `(spec.seed, split)` 从调用方的生成器分叉，因此相同的起始生成器状态和 split 总是复现相同的点，
+    而 `train` 与 `eval` 两条随机流互不复用。`spec.noise` 是在基础目标之后叠加的各向同性高斯抖动；
+    默认 `0`，与研究的原始抽样完全一致。
 """
 
 from __future__ import annotations
@@ -33,6 +35,7 @@ TOY_KINDS: tuple[DatasetKind, ...] = (
     "eight_gaussians",
     "checkerboard4",
     "gaussian_mixture",
+    "swiss_roll",
 )
 
 _TWO_DIMENSIONAL_KINDS: tuple[DatasetKind, ...] = (
@@ -40,6 +43,7 @@ _TWO_DIMENSIONAL_KINDS: tuple[DatasetKind, ...] = (
     "eight_gaussians",
     "checkerboard4",
 )
+_SWISS_ROLL_SCALE = 0.2
 _TWO_MOONS_SIGMA = 0.05
 _MIXTURE_SIGMA = 0.1
 _MIXTURE_RADIUS = 2.0
@@ -163,17 +167,48 @@ def _checkerboard4(n: int, rng: np.random.Generator) -> Float[np.ndarray, "n 2"]
     return np.ascontiguousarray(points, dtype=np.float64)
 
 
+def _swiss_roll(n: int, rng: np.random.Generator) -> Float[np.ndarray, "n 2"]:
+    """Standard 2-D Swiss roll, scaled to a coordinate range comparable with the other toys.
+
+    EN: `t = 1.5*pi*(1 + 2u)`, `(x, y) = t*(cos t, sin t)`. The 0.2 scale is an affine change of
+    coordinates; it keeps the target in roughly `[-3, 3]` without changing its manifold.
+    CN: `t = 1.5*pi*(1 + 2u)`，`(x,y)=t*(cos t, sin t)`。0.2 的缩放是仿射坐标变换；它把目标限制在
+    约 `[-3,3]`，不改变流形。
+    """
+    u = rng.uniform(0.0, 1.0, size=n)
+    t = 1.5 * np.pi * (1.0 + 2.0 * u)
+    points = np.stack([t * np.cos(t), t * np.sin(t)], axis=1)
+    return np.ascontiguousarray(_SWISS_ROLL_SCALE * points, dtype=np.float64)
+
+
+def _swiss_roll_projection(dim: int, seed: int) -> Float[np.ndarray, "dim 2"]:
+    """Fixed column-orthonormal `dim x 2` projection for the Swiss roll.
+
+    EN: `dim=2` is the identity; higher dimensions use the first two columns of a seeded QR
+    basis. The projection preserves pairwise distances, so the intrinsic geometry is unchanged.
+    CN: `dim=2` 使用单位矩阵；更高维使用带种子 QR 基的前两列。投影保持两两距离，因此内蕴几何不变。
+    """
+    if dim < 2:
+        raise ValueError(f"swiss_roll needs dim >= 2, got {dim}")
+    if dim == 2:
+        return np.eye(2, dtype=np.float64)
+    rng = np.random.default_rng(_stable_seed("swiss-roll-projection", dim, seed))
+    basis, _ = np.linalg.qr(rng.normal(size=(dim, 2)))
+    return np.ascontiguousarray(basis[:, :2], dtype=np.float64)
+
+
 class ToyDataset:
     """A deterministic toy target selected by `spec.kind`.
 
-    EN: Satisfies `contracts.Dataset`; the two-dimensional families require `dim == 2`, and
-    `gaussian_mixture` uses `spec.modes` with `spec.dim` dimensions. `spec.noise` is additive
-    isotropic jitter (see the module docstring). Instances are cheap and keep their mode centres
-    so repeated draws do not rebuild the seeded basis.
+    EN: Satisfies `contracts.Dataset`; the two-dimensional families require `dim == 2`,
+    `gaussian_mixture` uses `spec.modes` with `spec.dim` dimensions, and `swiss_roll` uses a fixed
+    projection into `spec.dim >= 2`. `spec.noise` is additive isotropic jitter (see the module
+    docstring). Instances are cheap and keep their mode centres and projection so repeated draws
+    do not rebuild the seeded basis.
 
     CN: 满足 `contracts.Dataset`；二维族要求 `dim == 2`，`gaussian_mixture` 使用 `spec.modes`
-    与 `spec.dim` 维。`spec.noise` 是额外叠加的各向同性抖动（见模块文档）。实例很轻，并缓存模态
-    中心，重复抽样不会重建带种子的基。
+    与 `spec.dim` 维，`swiss_roll` 使用固定投影到 `spec.dim >= 2`。`spec.noise` 是额外叠加的
+    各向同性抖动（见模块文档）。实例很轻，并缓存模态中心与投影，重复抽样不会重建带种子的基。
     """
 
     spec: DatasetSpec
@@ -195,12 +230,17 @@ class ToyDataset:
             )
         if spec.kind in _TWO_DIMENSIONAL_KINDS and spec.dim != 2:
             raise ValueError(f"{spec.kind} is two-dimensional; got dim={spec.dim}")
+        if spec.kind == "swiss_roll" and spec.dim < 2:
+            raise ValueError(f"swiss_roll needs dim >= 2, got dim={spec.dim}")
         self.spec = spec
         self._centres: Float[np.ndarray, "modes dim"] | None = None
+        self._projection: Float[np.ndarray, "dim 2"] | None = None
         if spec.kind == "eight_gaussians":
             self._centres = mode_centres(2, modes=8)
         elif spec.kind == "gaussian_mixture":
             self._centres = mode_centres(spec.dim, modes=spec.modes)
+        elif spec.kind == "swiss_roll":
+            self._projection = _swiss_roll_projection(spec.dim, spec.seed)
 
     def sample(
         self,
@@ -226,6 +266,11 @@ class ToyDataset:
             points = _two_moons(n, stream)
         elif kind == "checkerboard4":
             points = _checkerboard4(n, stream)
+        elif kind == "swiss_roll":
+            projection = self._projection
+            if projection is None:
+                raise RuntimeError("internal error: no Swiss roll projection")
+            points = _swiss_roll(n, stream) @ projection.T
         else:
             centres = self._centres
             if centres is None:

@@ -115,7 +115,10 @@ Rules:
 ### 4.1 `data/`
 
 - `ToyDataset(spec)` supports `two_moons`, `eight_gaussians`, `checkerboard4`,
-  `gaussian_mixture`; deterministic per `(spec.seed, split)`.
+  `gaussian_mixture` and `swiss_roll`; deterministic per `(spec.seed, split)`.
+- `swiss_roll` is a standard 2-D roll scaled by 0.2 and projected into `spec.dim >= 2` by a fixed
+  seeded column-orthonormal matrix (`dim=2` is the identity). The projection preserves pairwise
+  distances, so the intrinsic geometry is unchanged.
 - `CIFAR10Dataset(spec)` reads an existing root; no implicit download. It exposes the same
   `sample` API and returns `Float[np.ndarray, "n d"]` in `[0, 1]` or the documented range.
 - `build_dataset(spec)` is a registry; unknown kinds raise `ValueError` naming the known kinds.

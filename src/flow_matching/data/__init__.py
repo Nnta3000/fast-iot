@@ -1,11 +1,11 @@
 """Datasets for flow-matching experiments.
 
-EN: `ToyDataset` covers the four synthetic targets and `CIFAR10Dataset` reads an explicit local
+EN: `ToyDataset` covers five synthetic targets and `CIFAR10Dataset` reads an explicit local
 CIFAR-10 root. `build_dataset` is the registry the experiment layer calls: the arm's
 `contracts.DatasetSpec` selects the implementation by `kind`, and an unknown kind raises a
 `ValueError` that lists every known kind. Both classes satisfy `contracts.Dataset`.
 
-CN: `ToyDataset` 覆盖四个合成目标，`CIFAR10Dataset` 读取显式的本地 CIFAR-10 根目录。
+CN: `ToyDataset` 覆盖五个合成目标，`CIFAR10Dataset` 读取显式的本地 CIFAR-10 根目录。
     `build_dataset` 是实验层调用的注册表：臂的 `contracts.DatasetSpec` 用 `kind` 选择实现，
     未知 kind 抛出列出所有已知 kind 的 `ValueError`。两个类都满足 `contracts.Dataset`。
 """
@@ -33,6 +33,7 @@ _REGISTRY: dict[str, DatasetFactory] = {
     "eight_gaussians": ToyDataset,
     "checkerboard4": ToyDataset,
     "gaussian_mixture": ToyDataset,
+    "swiss_roll": ToyDataset,
     "cifar10": CIFAR10Dataset,
 }
 

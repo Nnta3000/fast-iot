@@ -17,7 +17,14 @@ import torch
 from jaxtyping import Float
 
 DATASET_KINDS = frozenset(
-    {"two_moons", "eight_gaussians", "checkerboard4", "gaussian_mixture", "cifar10"}
+    {
+        "two_moons",
+        "eight_gaussians",
+        "checkerboard4",
+        "gaussian_mixture",
+        "swiss_roll",
+        "cifar10",
+    }
 )
 DatasetKind = str
 Split = Literal["train", "eval"]
