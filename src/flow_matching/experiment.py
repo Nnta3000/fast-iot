@@ -14,7 +14,13 @@ from typing import Sequence
 
 import numpy as np
 
-from .config import Arm, DriftTrainerConfig, ExperimentSpec, MetricConfig
+from .config import (
+    Arm,
+    DriftTrainerConfig,
+    ExperimentSpec,
+    MeanFlowTrainerConfig,
+    MetricConfig,
+)
 from .contracts import Coupling, Dataset, Metric, Trainer
 from .logging import RunLogger
 
@@ -26,10 +32,16 @@ def _build_dataset(arm: Arm) -> Dataset:
 
 
 def _build_model(arm: Arm) -> object:
-    from .models import build_generator, build_model
+    from .models import build_generator, build_mean_flow_model, build_model
 
     if isinstance(arm.trainer, DriftTrainerConfig):
         return build_generator(arm.model, dim=arm.dataset.dim)
+    if isinstance(arm.trainer, MeanFlowTrainerConfig):
+        return build_mean_flow_model(
+            arm.model,
+            dim=arm.dataset.dim,
+            prediction=arm.trainer.prediction,
+        )
     return build_model(arm.model, dim=arm.dataset.dim)
 
 
@@ -86,9 +98,10 @@ def _evaluate(
         for index, (config, _) in enumerate(metrics)
     }
     from .trainers.drift import DriftTrainer
+    from .trainers.mean_flow import MeanFlowTrainer
 
     values: dict[str, float] = {}
-    if isinstance(trainer, DriftTrainer):
+    if isinstance(trainer, (DriftTrainer, MeanFlowTrainer)):
         generated = trainer.sample(
             int(dataset.spec.n_eval), steps=1, seed=seed, sampler="one_step"
         )

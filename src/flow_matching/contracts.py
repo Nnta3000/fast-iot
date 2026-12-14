@@ -86,6 +86,32 @@ class VelocityModel(Protocol):
         ...
 
 
+MeanFlowPrediction = Literal["x", "u"]
+
+
+@runtime_checkable
+class MeanFlowModel(Protocol):
+    """A two-time MeanFlow model `(z_t, r, t) -> x` or `-> u`.
+
+    EN: `prediction="x"` is the pixel-MeanFlow parameterization: the network outputs a
+    denoised-image-like field on the data manifold. `prediction="u"` is the improved-MeanFlow
+    baseline that outputs the average velocity directly. The two-time signature is deliberately
+    separate from `VelocityModel`.
+    CN: `prediction="x"` 是 pixel MeanFlow 参数化：网络输出近似去噪图像，位于数据流形附近；
+    `prediction="u"` 是直接输出平均速度的 iMF 基线。两时间签名与 `VelocityModel` 明确分开。
+    """
+
+    prediction: MeanFlowPrediction
+
+    def __call__(
+        self,
+        z: Float[torch.Tensor, "b d"],
+        r: Float[torch.Tensor, " b"],
+        t: Float[torch.Tensor, " b"],
+    ) -> Float[torch.Tensor, "b d"]:
+        ...
+
+
 @dataclass(frozen=True)
 class PairBatch:
     """The pairs a coupling selected for one training step.

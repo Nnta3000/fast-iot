@@ -25,6 +25,7 @@ from .config import (
     GaussianDriftConfig,
     LaplacianDriftConfig,
     LearnedCostTrainerConfig,
+    MeanFlowTrainerConfig,
     MetricConfig,
     ModelConfig,
     TrainerConfig,
@@ -102,6 +103,8 @@ def _trainer_from_raw(raw: Mapping[str, object]) -> TrainerConfig:
         if field_raw is not None:
             values["field_config"] = _field_config_from_raw(field_raw)
         return DriftTrainerConfig(**values)  # type: ignore[arg-type]
+    if kind == "mean_flow":
+        return MeanFlowTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "weighted_cfm":
         return WeightedCFMTrainerConfig(**values)  # type: ignore[arg-type]
     if kind == "learned_cost":

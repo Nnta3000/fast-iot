@@ -1,9 +1,10 @@
-"""Trainers: flow-matching CFM variants and the one-step drifting trainer.
+"""Trainers: CFM variants, drifting and MeanFlow.
 
-EN: The factory returns the general `contracts.Trainer` protocol. Flow-matching trainers are
-coupling-based and sample by ODE integration; `DriftTrainer` is one-step and has no coupling.
-CN: 工厂返回通用 `contracts.Trainer`。flow-matching 训练器基于 coupling 并积分 ODE；
-`DriftTrainer` 是一步式且没有 coupling。
+EN: The factory returns the general `contracts.Trainer` protocol. CFM trainers are
+coupling-based and sample by ODE integration; `DriftTrainer` and `MeanFlowTrainer` are one-step
+and do not consume a coupling. MeanFlow trains a two-time model with a JVP objective.
+CN: 工厂返回通用 `contracts.Trainer`。CFM 训练器基于 coupling 并积分 ODE；`DriftTrainer` 与
+`MeanFlowTrainer` 是一步式且不消费 coupling。MeanFlow 用 JVP 目标训练两时间模型。
 """
 
 from __future__ import annotations
@@ -15,6 +16,7 @@ from ..config import (
     DriftTrainerConfig,
     FlowMatchingTrainerConfig,
     LearnedCostTrainerConfig,
+    MeanFlowTrainerConfig,
     WeightedCFMTrainerConfig,
 )
 from ..contracts import Trainer
@@ -39,6 +41,7 @@ from .drift import (
     build_drift_field,
 )
 from .flow_matching import CFMTrainer, LearnedCostTrainer, WeightedCFMTrainer
+from .mean_flow import MeanFlowTrainer
 
 __all__ = [
     "CHECKPOINT_NAME",
@@ -50,6 +53,7 @@ __all__ = [
     "GaussianDriftField",
     "LaplacianDriftField",
     "LearnedCostTrainer",
+    "MeanFlowTrainer",
     "SumDriftField",
     "WeightedCFMTrainer",
     "build_drift_field",
@@ -65,7 +69,7 @@ __all__ = [
 
 
 def build_trainer(
-    config: FlowMatchingTrainerConfig | DriftTrainerConfig,
+    config: FlowMatchingTrainerConfig | DriftTrainerConfig | MeanFlowTrainerConfig,
     model: nn.Module,
     *,
     device: str = "auto",
@@ -74,13 +78,17 @@ def build_trainer(
     """Build the trainer named by `config.kind`.
 
     EN: `learned_cost` needs an injected cost network `cost_model(x0, x1) -> (b, b)`; the
-    other flow-matching kinds reject it, and `drift` rejects it too. The returned object
-    satisfies the general `contracts.Trainer`; only flow-matching objects additionally satisfy
-    the semantic `FlowMatchingTrainer` marker.
+    other flow-matching kinds reject it, and `drift`/`mean_flow` reject it too. The returned
+    object satisfies the general `contracts.Trainer`; only the CFM variants additionally
+    satisfy the semantic `FlowMatchingTrainer` marker.
     CN: `learned_cost` 需要注入代价网络 `cost_model(x0, x1) -> (b, b)`；其他 flow-matching 类型与
-    `drift` 都拒绝它。返回对象满足通用 `contracts.Trainer`；只有 flow-matching 对象额外满足语义
+    `drift`/`mean_flow` 都拒绝它。返回对象满足通用 `contracts.Trainer`；只有 CFM 变体额外满足语义
     标记 `FlowMatchingTrainer`。
     """
+    if isinstance(config, MeanFlowTrainerConfig):
+        if cost_model is not None:
+            raise ValueError("a cost_model is only used by the learned_cost trainer")
+        return MeanFlowTrainer(model, config, device=device)
     if isinstance(config, DriftTrainerConfig):
         if cost_model is not None:
             raise ValueError("a cost_model is only used by the learned_cost trainer")
@@ -102,6 +110,6 @@ def build_trainer(
         return CFMTrainer(model, config, device=device)
     raise TypeError(
         f"unsupported trainer config {type(config).__name__}; "
-        "use CFMTrainerConfig, WeightedCFMTrainerConfig, LearnedCostTrainerConfig or "
-        "DriftTrainerConfig"
+        "use CFMTrainerConfig, WeightedCFMTrainerConfig, LearnedCostTrainerConfig, "
+        "DriftTrainerConfig or MeanFlowTrainerConfig"
     )

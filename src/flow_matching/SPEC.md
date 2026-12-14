@@ -7,8 +7,8 @@ and produced invalid server runs. The library has one implementation of each mec
 provide configurations and analysis only.
 
 **Scope.** This is **forward generative modelling**: flow matching (couplings, velocity trainers,
-ODE sampling) and one-step drifting (kernel field, generator trainer, one forward pass), not
-inverse OT. It does not import
+ODE sampling), one-step drifting (kernel field, generator trainer, one forward pass) and one-step
+MeanFlow (two-time x/u model, JVP trainer, one forward pass), not inverse OT. It does not import
 `iot`, does not modify `src/iot/**`, and does not replace any existing study until a migrated path
 reproduces the old numbers on a fixed seed.
 
@@ -44,10 +44,11 @@ reproduces the old numbers on a fixed seed.
 ```
 contracts.py          protocols and small dataclasses; no algorithms
 data/                 DatasetSpec → Dataset; toys and CIFAR-10
-models/               VelocityMLP and DiT; no training
+models/               VelocityMLP, DiT; MeanFlowMLP; no training
 couplings/            independent, fixed-random, W2 pool/global, MAC, teacher/reflow
 trainers/flow_matching/ CFM, weighted CFM (mac_topk), learned-cost
 trainers/drift/       one-step kernel drifting (field, features, trainer)
+trainers/mean_flow/   one-step MeanFlow (JVP trainer, time sampler)
 metrics/              sliced W2, energy, exact W2, straightness, FID
 logging/              run directory, JSONL, optional TensorBoard
 config.py             component configs and ExperimentConfig
@@ -75,6 +76,8 @@ VelocityModel.__call__(x: Float[torch.Tensor, "b d"], t: Float[torch.Tensor, " b
     -> Float[torch.Tensor, "b d"]
 
 Generator.__call__(epsilon: Float[torch.Tensor, "b d"]) -> Float[torch.Tensor, "b d"]
+MeanFlowModel.__call__(z: Float[torch.Tensor, "b d"], r: Float[torch.Tensor, " b"],
+                       t: Float[torch.Tensor, " b"]) -> Float[torch.Tensor, "b d"]
 FeatureExtractor.__call__(x) -> Sequence[Float[torch.Tensor, "b features"]]
 
 PairBatch(x0, x1, weights=None, info={})
@@ -122,9 +125,12 @@ Rules:
 
 - `VelocityMLP(dim, config)` — configurable width/depth/activation/time features.
 - `DiT(config)` — patch size, width, depth, image size; used by CIFAR.
-- Both satisfy `VelocityModel`; `forward(x, t)` accepts `t` of shape `(b,)`.
+- `MeanFlowMLP(dim, config, prediction="x"|"u")` — two-time model for MeanFlow; input
+  `[z, Fourier(r), Fourier(t), t-r]`; satisfies `MeanFlowModel`, not `VelocityModel`.
+- `build_mean_flow_model(config, dim, prediction)` — MLP only in this slice; the pixel DiT is a
+  future implementation of the same protocol.
 - Tests: output shape, time conditioning changes the output, parameter count sanity, CPU/GPU
-  device move (GPU test skipped if unavailable).
+  device move (GPU test skipped if unavailable), MeanFlow interval `0 <= r <= t`.
 
 ### 4.3 `couplings/`
 
@@ -170,6 +176,11 @@ Rules:
   softmaxes, same-batch negatives and diagonal removal. `noised=False` evaluates the clean score
   at `x`; `noised=True` evaluates it at `z = x + sigma * epsilon`. Both return `sigma^2` times
   the score difference (the mean-shift scale), not the exact KL velocity.
+- `trainers/mean_flow/MeanFlowTrainer`: two-time `MeanFlowModel`, independent data/noise pairs,
+  `u = (z-x)/t`, `V = u + (t-r) * d u/dt` with a stopped-gradient JVP along `(v, 0, 1)`, and
+  `MSE(V, epsilon-x)`. Sampling is one forward pass at `(r=0, t=1)`. `MeanFlowTrainerConfig`
+  selects `prediction="x"|"u"` and the logit-normal `(t,r)` sampler; the trainer rejects a
+  coupling because `CouplingContext.model` is a `VelocityModel`, not a two-time MeanFlow model.
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.
 - `LearnedCostTrainer`: two optimisers (velocity + cost), differentiable plan from
   `couplings.learned.sinkhorn_plan_torch`; the cost network is injected at construction

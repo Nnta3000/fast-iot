@@ -1,12 +1,12 @@
-"""Velocity models for flow matching and generator adapters for drifting.
+"""Models for flow matching, drifting and MeanFlow.
 
-EN: Both models satisfy `contracts.VelocityModel`: `forward(x, t)` takes `x` of shape
-`(b, d)` and `t` of shape `(b,)`, and returns a velocity of shape `(b, d)`. `build_model`
-dispatches on `config.kind`, so an experiment arm selects a model with configuration data,
-not a new class.
-CN: 两个模型都满足 `contracts.VelocityModel`：`forward(x, t)` 接收形状 `(b, d)` 的 `x` 与
-    形状 `(b,)` 的 `t`，返回形状 `(b, d)` 的速度。`build_model` 按 `config.kind` 分发，
-    因此实验臂用配置数据选择模型，而不是新建类。
+EN: `VelocityMLP` and `DiT` satisfy `contracts.VelocityModel`; `MeanFlowMLP` satisfies the
+two-time `contracts.MeanFlowModel`; `GeneratorMLP` and `GeneratorDiT` satisfy
+`contracts.Generator`. The builders dispatch on `config.kind`, so an experiment arm selects a
+model with configuration data, not a new class.
+CN: `VelocityMLP` 与 `DiT` 满足 `contracts.VelocityModel`；`MeanFlowMLP` 满足两时间的
+`contracts.MeanFlowModel`；`GeneratorMLP` 与 `GeneratorDiT` 满足 `contracts.Generator`。
+构建器按 `config.kind` 分发，因此实验臂用配置数据选择模型，而不是新建类。
 """
 
 from __future__ import annotations
@@ -14,9 +14,20 @@ from __future__ import annotations
 from ..config import ModelConfig
 from .dit import DiT
 from .generator import GeneratorDiT, GeneratorMLP, build_generator
+from .mean_flow import MeanFlowMLP, build_mean_flow_model
 from .mlp import VelocityMLP
 
-__all__ = ["DiT", "GeneratorDiT", "GeneratorMLP", "ModelConfig", "VelocityMLP", "build_generator", "build_model"]
+__all__ = [
+    "DiT",
+    "GeneratorDiT",
+    "GeneratorMLP",
+    "MeanFlowMLP",
+    "ModelConfig",
+    "VelocityMLP",
+    "build_generator",
+    "build_mean_flow_model",
+    "build_model",
+]
 
 
 def build_model(config: ModelConfig, *, dim: int) -> VelocityMLP | DiT:

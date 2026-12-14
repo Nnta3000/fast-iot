@@ -1,9 +1,10 @@
-"""Generative-modelling library: flow matching and one-step drifting.
+"""Generative-modelling library: flow matching, drifting and MeanFlow.
 
-CN: 生成式建模库：flow matching 与一步式 drifting。它不属于 `iot`，也不实现逆 OT。
+CN: 生成式建模库：flow matching、drifting 与 MeanFlow。它不属于 `iot`，也不实现逆 OT。
 EN: Reusable components for generative modelling: flow matching (couplings, velocity trainers,
-ODE sampling) and one-step drifting (kernel field, generator trainer, one forward pass). This is
-not `iot` and does not implement inverse OT; the studies compose these pieces.
+ODE sampling), one-step drifting (kernel field, generator trainer, one forward pass) and one-step
+MeanFlow (two-time x/u model, JVP trainer, one forward pass). This is not `iot` and does not
+implement inverse OT; the studies compose these pieces.
 """
 
 from __future__ import annotations
@@ -19,6 +20,7 @@ from .config import (
     GaussianDriftConfig,
     LaplacianDriftConfig,
     LearnedCostTrainerConfig,
+    MeanFlowTrainerConfig,
     MetricConfig,
     ModelConfig,
     TrainerConfig,
@@ -32,6 +34,8 @@ from .contracts import (
     Generator,
     Dataset,
     DatasetSpec,
+    MeanFlowModel,
+    MeanFlowPrediction,
     Metric,
     PairBatch,
     Trainer,
@@ -49,6 +53,9 @@ __all__ = [
     "FlowMatchingTrainerConfig",
     "GaussianDriftConfig",
     "LaplacianDriftConfig",
+    "MeanFlowModel",
+    "MeanFlowPrediction",
+    "MeanFlowTrainerConfig",
     "CouplingConfig",
     "CouplingContext",
     "FeatureExtractor",

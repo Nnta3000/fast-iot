@@ -1,4 +1,4 @@
-"""Typed configuration for flow-matching experiments.
+"""Typed configuration for generative-modelling experiments.
 
 CN: 所有组件配置都在这里；各子包只实现行为，不重复定义配置。臂（arm）是数据，不是类。
 EN: All component configs live here; subpackages implement behaviour and do not duplicate configs.
@@ -15,7 +15,7 @@ from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Literal
 
-from .contracts import DatasetSpec, SAMPLERS, SamplerName
+from .contracts import DatasetSpec, MeanFlowPrediction, SAMPLERS, SamplerName
 
 MODEL_KINDS = frozenset({"mlp", "dit"})
 COUPLING_KINDS = frozenset(
@@ -31,7 +31,9 @@ COUPLING_KINDS = frozenset(
         "learned_cost",
     }
 )
-TRAINER_KINDS = frozenset({"flow_matching", "cfm", "weighted_cfm", "learned_cost", "drift"})
+TRAINER_KINDS = frozenset(
+    {"flow_matching", "cfm", "weighted_cfm", "learned_cost", "drift", "mean_flow"}
+)
 METRIC_KINDS = frozenset({"sliced_w2", "energy", "exact_w2", "straightness", "fid"})
 PLAN_SOLVERS = frozenset({"emd", "sinkhorn"})
 ACTIVATIONS = frozenset({"silu", "relu", "gelu"})
@@ -144,6 +146,43 @@ class CFMTrainerConfig(FlowMatchingTrainerConfig):
     """Conditional flow matching (the concrete CFM trainer)."""
 
     kind: TrainerKind = "cfm"
+
+
+@dataclass(frozen=True)
+class MeanFlowTrainerConfig(TrainerConfig):
+    """One-step MeanFlow trainer: prediction space and the `(t, r)` sampler.
+
+    EN: `prediction="x"` trains the pMF denoised-image parameterization; `"u"` trains the iMF
+    average-velocity baseline. `t` is drawn logit-normal and `r=t` with probability
+    `r_equal_prob`; otherwise `r` is uniform on `[0, t]`. `min_time` keeps the `1/t`
+    x-to-u conversion finite. The default Adam learning rate is `1e-4`: the JVP compound
+    field is more sensitive than plain CFM, and `1e-3` is unstable on the first 2-D smoke.
+    The corresponding `Arm.coupling` must be `None`; MeanFlow uses independent data/noise pairs.
+    CN: `prediction="x"` 训练 pMF 的去噪图像参数化；`"u"` 训练 iMF 平均速度基线。`t` 从
+    logit-normal 抽取，以 `r_equal_prob` 的概率取 `r=t`，否则在 `[0,t]` 上均匀取 `r`。
+    `min_time` 保证 x 到 u 的 `1/t` 转换有限。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM
+    更敏感，首个 2-D 冒烟中 `1e-3` 不稳定。对应的 `Arm.coupling` 必须为 `None`；MeanFlow 使用
+    独立的数据/噪声配对。
+    """
+
+    kind: TrainerKind = "mean_flow"
+    prediction: MeanFlowPrediction = "x"
+    lr: float = 1.0e-4
+    t_mean: float = 0.8
+    t_std: float = 0.8
+    r_equal_prob: float = 0.5
+    min_time: float = 0.05
+
+    def __post_init__(self) -> None:
+        super().__post_init__()
+        if self.prediction not in ("x", "u"):
+            raise ValueError(f"prediction must be 'x' or 'u', got {self.prediction!r}")
+        if self.t_std <= 0.0:
+            raise ValueError(f"t_std must be > 0, got {self.t_std}")
+        if not 0.0 <= self.r_equal_prob <= 1.0:
+            raise ValueError(f"r_equal_prob must be in [0, 1], got {self.r_equal_prob}")
+        if not 0.0 < self.min_time < 1.0:
+            raise ValueError(f"min_time must be in (0, 1), got {self.min_time}")
 
 
 @dataclass(frozen=True)
