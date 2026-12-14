@@ -137,7 +137,7 @@ compare.
 |---|---|---|
 | `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
 | `mean_flow_toys/` | does the current MeanFlowTrainer produce a usable one-step distribution on the native 2-D toys? | `mean_flow_toys/README.md` (under-budget observation) |
-| `mean_flow_swiss_roll/` | does x-prediction stay on a projected Swiss-roll manifold and beat u-prediction as D grows? | `mean_flow_swiss_roll/README.md` (paper-relevant check) |
+| `mean_flow_swiss_roll/` | does x-prediction stay on a projected Swiss-roll manifold and beat u-prediction as D grows? | `mean_flow_swiss_roll/README.md` (x-vs-u reproduced; x underfit) |
 
 Records are under `out/one_step/` (git-ignored). The drifting figure is `F15_drift_two_gaussians`;
 the same study has the first isolated `gaussian` vs `gaussian_noised` field diagnostic. The

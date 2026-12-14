@@ -86,6 +86,9 @@ intended scale, and not a comparison against drift or CFM.
 Swiss roll projected to `D=2/16/512`, x vs u, with ambient metrics plus the residual to the
 target's 2-D PCA subspace. It reproduces the expected trend: at `D=512`, x-prediction has
 residual `3.4e-3` and energy `0.024`, while u-prediction has residual `4.5e2` and energy `10.2`.
+The x model is still underfit within the manifold: its nearest-target curve distance in the 2-D
+PCA plane is `0.29` and its energy is about `13x` the target floor. The residual alone overstates
+the success.
 
 ## Caveats
 

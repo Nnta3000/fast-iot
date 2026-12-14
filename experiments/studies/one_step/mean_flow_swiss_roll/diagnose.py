@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import json
 import time
+from dataclasses import replace
 
 import numpy as np
 import torch
@@ -127,45 +128,39 @@ def _euler_sample(
 def _coverage(
     config: MeanFlowTrainerConfig, generator: torch.Generator
 ) -> dict[str, dict[str, float]]:
-    """Training-pair mass near the inference corner and a uniform-mixture comparison."""
+    """EN: training-pair mass near the inference corner and a broad-mixture comparison.
+    CN: 推理角点附近的训练配对质量，以及与宽泛混合的对比。
+    """
     device = torch.device("cpu")
     dtype = torch.float32
+
+    def summarize(t: torch.Tensor, r: torch.Tensor) -> dict[str, float]:
+        return {
+            "t_gt_0.95": float((t > 0.95).to(dtype).mean()),
+            "t_gt_0.99": float((t > 0.99).to(dtype).mean()),
+            "r_lt_0.05": float((r < 0.05).to(dtype).mean()),
+            "r_eq_t": float((r == t).to(dtype).mean()),
+            "corner_t_gt_0.95_r_lt_0.05": float(
+                ((t > 0.95) & (r < 0.05)).to(dtype).mean()
+            ),
+            "t_mean": float(t.mean()),
+            "r_mean": float(r.mean()),
+        }
+
     t, r = sample_mean_flow_times(
         COVERAGE_SAMPLES, config=config, generator=generator, device=device, dtype=dtype
     )
-    current = {
-        "t_gt_0.95": float((t > 0.95).to(dtype).mean()),
-        "t_gt_0.99": float((t > 0.99).to(dtype).mean()),
-        "r_lt_0.05": float((r < 0.05).to(dtype).mean()),
-        "r_eq_t": float((r == t).to(dtype).mean()),
-        "corner_t_gt_0.95_r_lt_0.05": float(((t > 0.95) & (r < 0.05)).to(dtype).mean()),
-        "t_mean": float(t.mean()),
-        "r_mean": float(r.mean()),
-    }
-    # A 10% uniform-mixture sampler, as the paper describes for longer training.
-    uniform_mask = torch.rand(
-        COVERAGE_SAMPLES, generator=generator, device=device, dtype=dtype
-    ) < 0.1
-    t_uniform = torch.rand(
-        COVERAGE_SAMPLES, generator=generator, device=device, dtype=dtype
+    current = summarize(t, r)
+    # The actual sampler knob, not a hand-rolled probe: a 10 % broad mixture.
+    mixture_config = replace(config, uniform_prob=0.1)
+    t_mix, r_mix = sample_mean_flow_times(
+        COVERAGE_SAMPLES,
+        config=mixture_config,
+        generator=generator,
+        device=device,
+        dtype=dtype,
     )
-    t_mix = torch.where(uniform_mask, t_uniform, t)
-    equal = torch.rand(
-        COVERAGE_SAMPLES, generator=generator, device=device, dtype=dtype
-    ) < config.r_equal_prob
-    r_mix = t_mix * torch.rand(
-        COVERAGE_SAMPLES, generator=generator, device=device, dtype=dtype
-    )
-    r_mix = torch.where(equal, t_mix, r_mix)
-    mixture = {
-        "t_gt_0.95": float((t_mix > 0.95).to(dtype).mean()),
-        "t_gt_0.99": float((t_mix > 0.99).to(dtype).mean()),
-        "corner_t_gt_0.95_r_lt_0.05": float(
-            ((t_mix > 0.95) & (r_mix < 0.05)).to(dtype).mean()
-        ),
-        "t_mean": float(t_mix.mean()),
-    }
-    return {"current": current, "uniform_10pct": mixture}
+    return {"current": current, "uniform_10pct": summarize(t_mix, r_mix)}
 
 
 def main() -> int:

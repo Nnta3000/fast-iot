@@ -24,6 +24,7 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import numpy as np
 from matplotlib.lines import Line2D
+from scipy.spatial import KDTree
 
 OUT: Path = Path("experiments/out/one_step/mean_flow_swiss_roll")
 FIGURE: str = "mean_flow_swiss_roll"
@@ -60,6 +61,14 @@ def _pca_basis(target: np.ndarray) -> tuple[np.ndarray, np.ndarray]:
     return mean, vh[:2].T
 
 
+def _curve_stats(points: np.ndarray, tree: KDTree) -> tuple[float, float]:
+    """EN: median and mean distance from points to the target curve in PCA coordinates.
+    CN: 在 PCA 坐标中，点到目标曲线的距离中位数与均值。
+    """
+    distances, _ = tree.query(points)
+    return float(np.median(distances)), float(np.mean(distances))
+
+
 def _arm(records: list[dict], dim: int, prediction: str) -> dict:
     """EN: find the record for one (D, prediction) arm. CN: 找一个 (D, 预测) 臂的记录。"""
     for record in records:
@@ -83,6 +92,9 @@ def main() -> int:
         target = np.asarray(payload["target"], dtype=np.float64)
         mean, basis = _pca_basis(target)
         projected_target = (target - mean) @ basis
+        curve_tree = KDTree(projected_target)
+        floor_nn = curve_tree.query(projected_target, k=2)[0][:, 1]
+        floor_median = float(np.median(floor_nn))
         limit = float(
             max(
                 1.0,
@@ -140,6 +152,14 @@ def main() -> int:
         for prediction in ("x", "u"):
             record = _arm(records, dim, prediction)
             metrics = record["metrics"]
+            ema_points = (np.asarray(payload[f"{prediction}_ema"], dtype=np.float64) - mean) @ basis
+            raw_points = (np.asarray(payload[f"{prediction}_raw"], dtype=np.float64) - mean) @ basis
+            ema_median, ema_mean = _curve_stats(ema_points, curve_tree)
+            raw_median, raw_mean = _curve_stats(raw_points, curve_tree)
+            print(
+                f"D={dim} {prediction}: curve NN median EMA {ema_median:.4f}, "
+                f"raw {raw_median:.4f}, target floor {floor_median:.4f}"
+            )
             csv_rows.append(
                 [
                     dim,
@@ -154,6 +174,11 @@ def main() -> int:
                     float(metrics["residual_raw"]),
                     float(metrics["residual_floor"]),
                     float(metrics["final_loss"]),
+                    ema_median,
+                    ema_mean,
+                    raw_median,
+                    raw_mean,
+                    floor_median,
                 ]
             )
 
@@ -201,6 +226,11 @@ def main() -> int:
                 "residual_raw",
                 "residual_floor",
                 "final_loss",
+                "curve_nn_median_ema",
+                "curve_nn_mean_ema",
+                "curve_nn_median_raw",
+                "curve_nn_mean_raw",
+                "curve_nn_median_floor",
             ]
         )
         writer.writerows(csv_rows)
