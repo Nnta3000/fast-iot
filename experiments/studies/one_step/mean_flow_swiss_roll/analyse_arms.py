@@ -100,13 +100,18 @@ def _print_tables(payload: dict[str, dict[str, float]]) -> None:
     """EN: report-ready Markdown tables. CN: 可直接放进报告的 Markdown 表。"""
     print("### Arms\n")
     print(
-        "| arm | steps | lr | uniform | corner | energy EMA | residual EMA | windowed loss | corner coverage | corner rel MSE | corner cos |"
+        "| arm | steps | lr | offdiag | corner | energy EMA | residual EMA | windowed loss | corner coverage | corner rel MSE | corner cos |"
     )
     print("| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |")
     for arm, values in payload.items():
+        offdiag = (
+            values["off_diagonal_prob"]
+            if "off_diagonal_prob" in values
+            else values.get("uniform_prob", float("nan"))
+        )
         print(
             f"| {arm} | {values['steps']:.0f} | {values['lr']:.0e} | "
-            f"{values['uniform_prob']:.2f} | {values['corner_prob']:.2f} | "
+            f"{offdiag:.2f} | {values['corner_prob']:.2f} | "
             f"{values['energy_ema']:.5f} | {values['residual_ema']:.3e} | "
             f"{values['windowed_loss']:.5f} | {values['coverage_corner']:.2e} | "
             f"{values['region_corner_rel_mse']:.4f} | {values['region_corner_cos']:.4f} |"

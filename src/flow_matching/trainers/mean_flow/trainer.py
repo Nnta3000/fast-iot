@@ -30,6 +30,7 @@ from ...contracts import (
     TrainResult,
     TrainStats,
 )
+from ...time_sampling import sample_time_pairs
 from ..base import (
     EMA,
     finite_or_nan,
@@ -54,50 +55,19 @@ def sample_mean_flow_times(
     device: torch.device,
     dtype: torch.dtype,
 ) -> tuple[Float[Tensor, " b"], Float[Tensor, " b"]]:
-    """Sample `(t, r)` pairs for MeanFlow training.
+    """Legacy alias for `sample_time_pairs(config.sampler)`.
 
-    EN: `t` is logit-normal (`sigmoid(mean + std * N(0,1))`), clamped to
-    `[min_time, 1]`. With probability `r_equal_prob`, `r=t`; otherwise `r` is uniform on
-    `[0, t]`. `uniform_prob` replaces the pair with a uniform-`t`, conditional-uniform-`r` draw;
-    `corner_prob` puts explicit mass at `(r=0, t=1)`. The clamp keeps the x-to-u conversion finite.
-    CN: `t` 服从 logit-normal（`sigmoid(mean + std*N(0,1))`），并裁剪到 `[min_time,1]`。
-    以 `r_equal_prob` 的概率取 `r=t`，否则在 `[0,t]` 上均匀取 `r`。`uniform_prob` 用均匀 `t`、
-    条件均匀 `r` 的配对替换；`corner_prob` 在 `(r=0,t=1)` 放显式质量。裁剪保证 x 到 u 的转换有限。
+    EN: Kept so old call sites keep working; new code should call `sample_time_pairs` directly.
+    CN: 保留旧调用点；新代码应直接调用 `sample_time_pairs`。
     """
-    if count < 1:
-        raise ValueError(f"count must be >= 1, got {count}")
-    t = torch.sigmoid(
-        float(config.t_mean)
-        + float(config.t_std)
-        * torch.randn(count, generator=generator, device=device, dtype=dtype)
-    ).clamp(min=float(config.min_time), max=1.0)
-    r = t * torch.rand(count, generator=generator, device=device, dtype=dtype)
-    equal = (
-        torch.rand(count, generator=generator, device=device, dtype=dtype)
-        < float(config.r_equal_prob)
+    pairs = sample_time_pairs(
+        count,
+        config=config.sampler,
+        generator=generator,
+        device=device,
+        dtype=dtype,
     )
-    r = torch.where(equal, t, r)
-    if config.uniform_prob > 0.0:
-        uniform = (
-            torch.rand(count, generator=generator, device=device, dtype=dtype)
-            < float(config.uniform_prob)
-        )
-        t_uniform = torch.rand(
-            count, generator=generator, device=device, dtype=dtype
-        ).clamp(min=float(config.min_time), max=1.0)
-        r_uniform = t_uniform * torch.rand(
-            count, generator=generator, device=device, dtype=dtype
-        )
-        t = torch.where(uniform, t_uniform, t)
-        r = torch.where(uniform, r_uniform, r)
-    if config.corner_prob > 0.0:
-        corner = (
-            torch.rand(count, generator=generator, device=device, dtype=dtype)
-            < float(config.corner_prob)
-        )
-        t = torch.where(corner, torch.ones_like(t), t)
-        r = torch.where(corner, torch.zeros_like(r), r)
-    return t, r
+    return pairs.t, pairs.r
 
 
 class MeanFlowTrainer:

@@ -34,7 +34,12 @@ from jaxtyping import Float
 from scipy.spatial import KDTree
 
 from experiments.records import RunLog, RunRecord, write_records
-from flow_matching.config import DatasetSpec, MeanFlowTrainerConfig, ModelConfig
+from flow_matching.config import (
+    DatasetSpec,
+    MeanFlowTrainerConfig,
+    ModelConfig,
+    TimeSamplerConfig,
+)
 from flow_matching.contracts import Dataset, MeanFlowPrediction, Split, TrainStats
 from flow_matching.metrics import EnergyDistance, SlicedW2
 from flow_matching.models import build_mean_flow_model
@@ -215,10 +220,14 @@ def _run_one(
         batch_size=BATCH,
         lr=lr,
         log_every=500,
-        t_mean=0.8,
-        t_std=0.8,
-        r_equal_prob=0.5,
-        min_time=0.05,
+        sampler=TimeSamplerConfig(
+            kind="logit_normal",
+            logit_mean=0.8,
+            logit_std=0.8,
+            pairing="conditional_uniform",
+            off_diagonal_prob=0.5,
+            min_time=0.05,
+        ),
         prediction=prediction,
     )
     trainer = MeanFlowTrainer(model, config, device="cpu")

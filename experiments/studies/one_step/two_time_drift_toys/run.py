@@ -32,6 +32,7 @@ from flow_matching.config import (
     MeanFlowDriftConfig,
     MeanFlowTrainerConfig,
     ModelConfig,
+    TimeSamplerConfig,
 )
 from flow_matching.contracts import TrainStats
 from flow_matching.data import build_dataset
@@ -106,9 +107,14 @@ def _drift_config(mode: ArmMode) -> MeanFlowDriftConfig | None:
         group_size=DRIFT_GROUP,
         positives=DRIFT_POSITIVES,
         field_config=LaplacianDriftConfig(temperatures=(0.1, 0.5)),
+        sampler=TimeSamplerConfig(
+            kind="uniform",
+            pairing="conditional_uniform",
+            off_diagonal_prob=1.0,
+            min_time=0.1,
+            corner_prob=0.1,
+        ),
         min_gap=0.05,
-        min_time=0.1,
-        corner_prob=0.1,
         r_zero_prob=0.1,
         warmup_steps=DRIFT_WARMUP,
     )
@@ -120,11 +126,14 @@ def _trainer_config(mode: ArmMode) -> MeanFlowTrainerConfig:
         batch_size=BATCH,
         lr=LR,
         log_every=250,
-        t_std=0.8,
-        r_equal_prob=0.5,
-        min_time=0.05,
-        uniform_prob=0.0,
-        corner_prob=0.0,
+        sampler=TimeSamplerConfig(
+            kind="logit_normal",
+            logit_mean=0.8,
+            logit_std=0.8,
+            pairing="conditional_uniform",
+            off_diagonal_prob=0.5,
+            min_time=0.05,
+        ),
         grad_clip=GRAD_CLIP,
         prediction="x",
         drift=_drift_config(mode),

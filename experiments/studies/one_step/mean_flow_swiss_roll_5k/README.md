@@ -14,12 +14,17 @@ paper's stated toy backbone and a normal 5 000-step budget?
 | train set | 20 000 points |
 | model | 7 hidden-layer, 256-wide ReLU MLP; raw `(r, t, t-r)` features |
 | trainer | Adam, batch 512, 5 000 steps, one seed |
-| sampler | `t = sigmoid(0.8 + 0.8 N)`, `r=t` with probability 0.5, else `r=tU`; `min_time=0.05` |
+| sampler (legacy) | `t = sigmoid(0.8 + 0.8 N)`, `r=t` with probability 0.5, else `r=tU`; `min_time=0.05` |
 | sampling | one forward pass at `(r=0, t=1)` |
 | metrics | energy distance and sliced W2 with target floors; residual to the target's 2-D PCA subspace; nearest-target distance in the known 2-D projection; raw and EMA samples |
 
 The local `NoisySwissRoll` class adds the noise in 2-D before projection. `DatasetSpec.noise`
 would add it after projection, which is not the intended high-dimensional toy.
+
+> **Sampler note.** The recorded numbers use the legacy conditional-uniform sampler
+> (`t~logit-normal(0.8,0.8)`, `r=t` with probability 0.5, else `r=tU`, `min_time=0.05`).
+> The local config now writes those values explicitly. `TimeSamplerConfig` defaults to the
+> paper-style sorted-independent logit-normal sampler; reruns with the default will differ.
 
 ## Run
 

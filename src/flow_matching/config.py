@@ -43,6 +43,8 @@ CouplingKind = str
 TrainerKind = str
 DriftNormalization = Literal["joint", "separate"]
 DriftPairMode = Literal["corner", "r0", "all"]
+TimeSamplerKind = Literal["uniform", "logit_normal"]
+TimePairing = Literal["sorted_independent", "conditional_uniform"]
 MetricKind = str
 PlanSolver = str
 
@@ -150,37 +152,73 @@ class CFMTrainerConfig(FlowMatchingTrainerConfig):
 
 
 @dataclass(frozen=True)
+class TimeSamplerConfig:
+    """Distribution and pairing rule for the two MeanFlow times `(r, t)`.
+
+    EN: The paper samples `r` and `t` independently from a marginal, sorts them so `t > r`,
+    and sets a fraction of samples to `r = t`. `off_diagonal_prob` is the fraction with
+    `r < t`; the paper's best reported setting is logit-normal(-0.4, 1.0) with 0.25.
+    `pairing="conditional_uniform"` is the legacy repo sampler `r = t * U` and is kept only
+    for reproducing old runs. `corner_prob` optionally adds exact `(0, 1)` mass.
+    CN: 论文独立采样 `r` 与 `t`，排序使 `t > r`，并把一部分样本设为 `r=t`。
+    `off_diagonal_prob` 是 `r<t` 的比例；论文最佳报告为 logit-normal(-0.4, 1.0) 配 0.25。
+    `pairing="conditional_uniform"` 是旧仓库的 `r=t*U` 采样，仅用于复现旧运行。
+    `corner_prob` 可选地加入精确 `(0,1)` 质量。
+    """
+
+    kind: TimeSamplerKind = "logit_normal"
+    logit_mean: float = -0.4
+    logit_std: float = 1.0
+    pairing: TimePairing = "sorted_independent"
+    off_diagonal_prob: float = 0.25
+    min_time: float = 1.0e-3
+    corner_prob: float = 0.0
+
+    def __post_init__(self) -> None:
+        if self.kind not in ("uniform", "logit_normal"):
+            raise ValueError(
+                f"kind must be 'uniform' or 'logit_normal', got {self.kind!r}"
+            )
+        if self.pairing not in ("sorted_independent", "conditional_uniform"):
+            raise ValueError(
+                "pairing must be 'sorted_independent' or 'conditional_uniform', got "
+                f"{self.pairing!r}"
+            )
+        if self.logit_std <= 0.0:
+            raise ValueError(f"logit_std must be > 0, got {self.logit_std}")
+        if not 0.0 <= self.off_diagonal_prob <= 1.0:
+            raise ValueError(
+                f"off_diagonal_prob must be in [0, 1], got {self.off_diagonal_prob}"
+            )
+        if not 0.0 <= self.min_time < 1.0:
+            raise ValueError(f"min_time must be in [0, 1), got {self.min_time}")
+        if not 0.0 <= self.corner_prob <= 1.0:
+            raise ValueError(f"corner_prob must be in [0, 1], got {self.corner_prob}")
+
+
+@dataclass(frozen=True)
 class MeanFlowTrainerConfig(TrainerConfig):
-    """One-step MeanFlow trainer: prediction space and the `(t, r)` sampler.
+    """One-step MeanFlow trainer: prediction space and the `(r, t)` sampler.
 
     EN: `prediction="x"` trains the pMF denoised-image parameterization; `"u"` trains the iMF
-    average-velocity baseline. `t` is drawn logit-normal and `r=t` with probability
-    `r_equal_prob`; otherwise `r` is uniform on `[0, t]`. `uniform_prob` replaces the base pair
-    with a uniform-`t`, conditional-uniform-`r` draw (an approximation of the paper's
-    longer-training mixture), and `corner_prob` puts explicit mass at the inference corner
-    `(r=0, t=1)`. `min_time` keeps the `1/t` x-to-u
-    conversion finite; `grad_clip > 0` clips gradients before the optimiser step. `drift`
-    optionally adds a separate grouped two-time kernel drift batch; see `MeanFlowDriftConfig`.
-    The default Adam learning rate is `1e-4`: the JVP compound field is more sensitive than plain CFM.
-    The corresponding `Arm.coupling` must be `None`; MeanFlow uses independent data/noise pairs.
-    CN: `prediction="x"` 训练 pMF 的去噪图像参数化；`"u"` 训练 iMF 平均速度基线。`t` 从
-    logit-normal 抽取，以 `r_equal_prob` 的概率取 `r=t`，否则在 `[0,t]` 上均匀取 `r`。
-    `uniform_prob` 用均匀 `t`、条件均匀 `r` 的配对替换基础配对（近似论文长训练的混合），
-    `corner_prob` 在推理角点 `(r=0,t=1)` 放显式质量。`min_time` 保证 x 到 u 的 `1/t` 转换有限；
-    `grad_clip > 0` 在优化器更新前裁剪梯度。`drift` 可选地加入独立的分组两时间核漂移批次；
-    见 `MeanFlowDriftConfig`。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM
-    更敏感。对应的 `Arm.coupling` 必须为 `None`；MeanFlow 使用独立的数据/噪声配对。
+    average-velocity baseline. `sampler` owns the two-time distribution: the paper samples
+    `r` and `t` independently, sorts them, and sets a fraction to `r=t`; the legacy
+    conditional-uniform pairing is available explicitly. `grad_clip > 0` clips gradients
+    before the optimiser step. `drift` optionally adds a separate grouped two-time kernel
+    drift batch; see `MeanFlowDriftConfig`. The default Adam learning rate is `1e-4`: the JVP
+    compound field is more sensitive than plain CFM. The corresponding `Arm.coupling` must be
+    `None`; MeanFlow uses independent data/noise pairs.
+    CN: `prediction="x"` 训练 pMF 的去噪图像参数化；`"u"` 训练 iMF 平均速度基线。`sampler` 负责
+    两时间分布：论文独立采样 `r` 与 `t`，排序，并把一部分设为 `r=t`；旧的“条件均匀”配对可显式
+    选择。`grad_clip > 0` 在优化器更新前裁剪梯度。`drift` 可选地加入独立的分组两时间核漂移批次；
+    见 `MeanFlowDriftConfig`。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM 更敏感。对应的
+    `Arm.coupling` 必须为 `None`；MeanFlow 使用独立的数据/噪声配对。
     """
 
     kind: TrainerKind = "mean_flow"
     prediction: MeanFlowPrediction = "x"
     lr: float = 1.0e-4
-    t_mean: float = 0.8
-    t_std: float = 0.8
-    r_equal_prob: float = 0.5
-    min_time: float = 0.05
-    uniform_prob: float = 0.0
-    corner_prob: float = 0.0
+    sampler: TimeSamplerConfig = field(default_factory=TimeSamplerConfig)
     grad_clip: float = 0.0
     drift: MeanFlowDriftConfig | None = None
 
@@ -188,16 +226,14 @@ class MeanFlowTrainerConfig(TrainerConfig):
         super().__post_init__()
         if self.prediction not in ("x", "u"):
             raise ValueError(f"prediction must be 'x' or 'u', got {self.prediction!r}")
-        if self.t_std <= 0.0:
-            raise ValueError(f"t_std must be > 0, got {self.t_std}")
-        if not 0.0 <= self.r_equal_prob <= 1.0:
-            raise ValueError(f"r_equal_prob must be in [0, 1], got {self.r_equal_prob}")
-        if not 0.0 < self.min_time < 1.0:
-            raise ValueError(f"min_time must be in (0, 1), got {self.min_time}")
-        if not 0.0 <= self.uniform_prob <= 1.0:
-            raise ValueError(f"uniform_prob must be in [0, 1], got {self.uniform_prob}")
-        if not 0.0 <= self.corner_prob <= 1.0:
-            raise ValueError(f"corner_prob must be in [0, 1], got {self.corner_prob}")
+        if not isinstance(self.sampler, TimeSamplerConfig):
+            raise TypeError(
+                f"sampler must be a TimeSamplerConfig, got {type(self.sampler).__name__}"
+            )
+        if self.prediction == "x" and self.sampler.min_time <= 0.0:
+            raise ValueError(
+                "x-prediction needs sampler.min_time > 0 for the 1/t conversion"
+            )
         if self.grad_clip < 0.0:
             raise ValueError(f"grad_clip must be >= 0, got {self.grad_clip}")
         if self.drift is not None and not isinstance(self.drift, MeanFlowDriftConfig):
@@ -321,11 +357,14 @@ class MeanFlowDriftConfig:
     independent data/noise draws noised to `r`; negatives are `F_theta(z_t, r, t)`. Features are
     scaled by the median pairwise distance of the positives, so the kernel bandwidth follows
     `p_r` rather than the batch's own drift norm. `pair_mode` is `all` for the full region,
-    `r0` for clean-target drift at every `t`, and `corner` for the `(0, 1)` control.
+    `r0` for clean-target drift at every `t`, and `corner` for the `(0, 1)` control. `sampler`
+    supplies the continuous `(r,t)` pairs; its default removes the pMF diagonal because `r=t`
+    has zero drift and adds a small `(0,1)` mass for the one-step task.
     CN: 在 MeanFlow 目标上加入两时间漂移项。漂移批次按组划分，每组一个 `(r,t)`。正样本是独立的
     数据/噪声配对并按 `r` 加噪；负样本是 `F_theta(z_t,r,t)`。特征按正样本的中位两两距离缩放，
     因此核带宽跟随 `p_r`，而不是批次自身的漂移范数。`pair_mode` 为 `all` 时覆盖完整区域，`r0`
-    时在每个 `t` 使用干净目标，`corner` 是 `(0,1)` 对照。
+    时在每个 `t` 使用干净目标，`corner` 是 `(0,1)` 对照。`sampler` 提供连续 `(r,t)` 配对；默认
+    去掉 pMF 对角线（`r=t` 没有漂移信号），并加入少量 `(0,1)` 质量训练一步任务。
     """
 
     weight: float = 0.1
@@ -336,9 +375,13 @@ class MeanFlowDriftConfig:
     field_config: FieldConfig = field(
         default_factory=lambda: LaplacianDriftConfig(temperatures=(0.1,))
     )
+    sampler: TimeSamplerConfig = field(
+        default_factory=lambda: TimeSamplerConfig(
+            off_diagonal_prob=1.0,
+            corner_prob=0.1,
+        )
+    )
     min_gap: float = 0.05
-    min_time: float = 0.1
-    corner_prob: float = 0.1
     r_zero_prob: float = 0.1
     warmup_steps: int = 0
     feature_kind: str = "identity"
@@ -367,12 +410,12 @@ class MeanFlowDriftConfig:
                 "field_config must be a FieldConfig, got "
                 f"{type(self.field_config).__name__}"
             )
+        if not isinstance(self.sampler, TimeSamplerConfig):
+            raise TypeError(
+                f"sampler must be a TimeSamplerConfig, got {type(self.sampler).__name__}"
+            )
         if not 0.0 <= self.min_gap < 1.0:
             raise ValueError(f"min_gap must be in [0, 1), got {self.min_gap}")
-        if not 0.0 < self.min_time < 1.0:
-            raise ValueError(f"min_time must be in (0, 1), got {self.min_time}")
-        if not 0.0 <= self.corner_prob <= 1.0:
-            raise ValueError(f"corner_prob must be in [0, 1], got {self.corner_prob}")
         if not 0.0 <= self.r_zero_prob <= 1.0:
             raise ValueError(f"r_zero_prob must be in [0, 1], got {self.r_zero_prob}")
         if self.warmup_steps < 0:

@@ -22,11 +22,13 @@ from .config import (
     LearnedCostTrainerConfig,
     MeanFlowDriftConfig,
     MeanFlowTrainerConfig,
+    TimeSamplerConfig,
     MetricConfig,
     ModelConfig,
     TrainerConfig,
     WeightedCFMTrainerConfig,
 )
+from .time_sampling import TimePairs, sample_time_pairs
 from .contracts import (
     Coupling,
     CouplingContext,
@@ -58,6 +60,7 @@ __all__ = [
     "MeanFlowModel",
     "MeanFlowPrediction",
     "MeanFlowTrainerConfig",
+    "TimeSamplerConfig",
     "CouplingConfig",
     "CouplingContext",
     "FeatureExtractor",
@@ -74,7 +77,9 @@ __all__ = [
     "TrainResult",
     "TrainStats",
     "Trainer",
+    "TimePairs",
     "TrainerConfig",
     "VelocityModel",
+    "sample_time_pairs",
     "WeightedCFMTrainerConfig",
 ]

@@ -29,7 +29,12 @@ import numpy as np
 import torch
 from torch import nn
 
-from flow_matching.config import DatasetSpec, MeanFlowTrainerConfig, ModelConfig
+from flow_matching.config import (
+    DatasetSpec,
+    MeanFlowTrainerConfig,
+    ModelConfig,
+    TimeSamplerConfig,
+)
 from flow_matching.contracts import Dataset
 from flow_matching.data import build_dataset
 from flow_matching.metrics import EnergyDistance, SlicedW2
@@ -84,9 +89,14 @@ def _train_x_model(dataset: Dataset) -> MeanFlowTrainer:
         batch_size=BATCH,
         lr=LR,
         log_every=1000,
-        t_std=0.8,
-        r_equal_prob=0.5,
-        min_time=0.05,
+        sampler=TimeSamplerConfig(
+            kind="logit_normal",
+            logit_mean=0.8,
+            logit_std=0.8,
+            pairing="conditional_uniform",
+            off_diagonal_prob=0.5,
+            min_time=0.05,
+        ),
         prediction="x",
     )
     trainer = MeanFlowTrainer(model, config, device="cpu")
@@ -151,16 +161,18 @@ def _coverage(
         COVERAGE_SAMPLES, config=config, generator=generator, device=device, dtype=dtype
     )
     current = summarize(t, r)
-    # The actual sampler knob, not a hand-rolled probe: a 10 % broad mixture.
-    mixture_config = replace(config, uniform_prob=0.1)
+    # A full uniform-marginal probe, for comparison with the legacy logit-normal run.
+    uniform_config = replace(
+        config, sampler=replace(config.sampler, kind="uniform")
+    )
     t_mix, r_mix = sample_mean_flow_times(
         COVERAGE_SAMPLES,
-        config=mixture_config,
+        config=uniform_config,
         generator=generator,
         device=device,
         dtype=dtype,
     )
-    return {"current": current, "uniform_10pct": summarize(t_mix, r_mix)}
+    return {"current": current, "uniform": summarize(t_mix, r_mix)}
 
 
 def main() -> int:

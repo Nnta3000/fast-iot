@@ -43,6 +43,7 @@ reproduces the old numbers on a fixed seed.
 
 ```
 contracts.py          protocols and small dataclasses; no algorithms
+time_sampling.py      shared (r,t) sampler: uniform/logit-normal, sorted, diagonal cap
 data/                 DatasetSpec → Dataset; toys and CIFAR-10
 models/               VelocityMLP, DiT; MeanFlowMLP; no training
 couplings/            independent, fixed-random, W2 pool/global, MAC, teacher/reflow
@@ -184,8 +185,10 @@ Rules:
 - `trainers/mean_flow/MeanFlowTrainer`: two-time `MeanFlowModel`, independent data/noise pairs,
   `u = (z-x)/t`, `V = u + (t-r) * d u/dt` with a stopped-gradient JVP along `(v, 0, 1)`, and
   `MSE(V, epsilon-x)`. Sampling is one forward pass at `(r=0, t=1)`. `MeanFlowTrainerConfig`
-  selects `prediction="x"|"u"` and the logit-normal `(t,r)` sampler; the trainer rejects a
-  coupling because `CouplingContext.model` is a `VelocityModel`, not a two-time MeanFlow model.
+  selects `prediction="x"|"u"` and a `TimeSamplerConfig`; the shared `time_sampling.py`
+  implements the paper sampler (independent uniform/logit-normal draws, sort, diagonal cap)
+  and the explicit legacy conditional-uniform pairing. The trainer rejects a coupling because
+  `CouplingContext.model` is a `VelocityModel`, not a two-time MeanFlow model.
   `MeanFlowDriftConfig` optionally adds a separate grouped drift batch: one `(r,t)` per group,
   independent positives noised to `r`, features scaled by the median pairwise positive distance,
   and `MSE(y, sg(y+V))`; `pair_mode="all"` is the full region, `"r0"` and `"corner"` are controls.

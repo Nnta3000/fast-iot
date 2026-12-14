@@ -27,12 +27,17 @@ The question is whether **x-prediction** stays near the manifold and beats **u-p
 | --- | --- |
 | model | 7-layer, 256-wide ReLU MLP, `time_features=4`; x or u output |
 | trainer | Adam, `lr=1e-4`, batch 256, 5 000 steps, one seed |
-| sampler | `t=sigmoid(0.8+0.8N)`, `r=t` with probability 0.5, else `r=t*U`, `min_time=0.05` |
+| sampler (legacy) | `t=sigmoid(0.8+0.8N)`, `r=t` with probability 0.5, else `r=t*U`, `min_time=0.05` |
 | sampling | one forward pass at `(r=0,t=1)`; t=1 is the noise side; network output x is the image |
 | metrics | ambient energy distance and sliced W2, each with a target-to-target floor; residual to the target's 2-D PCA subspace; nearest-target curve distance in that plane; raw and EMA samples |
 
 The exact paper sampler and initialization are not reproduced: this is a controlled first look at
 x versus u, not a bit-identical paper run.
+
+> **Sampler note.** The recorded numbers use the legacy conditional-uniform sampler
+> (`t~logit-normal(0.8,0.8)`, `r=t` with probability 0.5, else `r=tU`, `min_time=0.05`).
+> The local config now writes those values explicitly. `TimeSamplerConfig` defaults to the
+> paper-style sorted-independent logit-normal sampler; reruns with the default will differ.
 
 ## Run
 

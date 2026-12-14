@@ -23,6 +23,7 @@ from torch import Tensor
 from ...config import MeanFlowDriftConfig
 from ...contracts import MeanFlowModel
 from ...models.mean_flow import flow_map
+from ...time_sampling import sample_time_pairs
 from ..drift import DriftField
 
 __all__ = [
@@ -63,13 +64,13 @@ def sample_drift_times(
 ) -> DriftTimes:
     """Sample one `(r, t)` per drift group.
 
-    EN: `corner` returns `(0, 1)` for every group. Otherwise `t` is uniform on
-    `[max(min_time, min_gap), 1]`, with `corner_prob` mass at `t=1`; for `all`, `r` is uniform
-    on `[0, t-min_gap]`, with `r_zero_prob` mass at `r=0`. For `r0`, `r=0` for every group. The
-    sampler guarantees `t-r >= min_gap`, so the near-identity region is not used.
-    CN: `corner` 对每组返回 `(0,1)`。否则 `t` 在 `[max(min_time,min_gap),1]` 上均匀，并以
-    `corner_prob` 的质量取 `t=1`；`all` 时 `r` 在 `[0,t-min_gap]` 上均匀，并以 `r_zero_prob`
-    的质量取 `r=0`；`r0` 时每组 `r=0`。采样器保证 `t-r>=min_gap`，因此不使用近恒等区域。
+    EN: `corner` returns `(0, 1)` for every group. Otherwise the base pairs come from
+    `config.sampler` (paper-style independent/sorted or the explicit legacy pairing). `r0`
+    then forces `r=0`; `all` keeps the base pairs and applies `r_zero_prob` as an extra
+    boundary mass. The drift loss itself skips `t-r < min_gap`.
+    CN: `corner` 对每组返回 `(0,1)`。否则基础配对来自 `config.sampler`（论文式独立/排序或显式
+    旧配对）。`r0` 随后强制 `r=0`；`all` 保留基础配对，并用 `r_zero_prob` 加入额外边界质量。
+    漂移损失本身会跳过 `t-r<min_gap` 的组。
     """
     if count < 1:
         raise ValueError(f"count must be >= 1, got {count}")
@@ -78,31 +79,25 @@ def sample_drift_times(
             t=torch.ones(count, device=device, dtype=dtype),
             r=torch.zeros(count, device=device, dtype=dtype),
         )
-    low = max(float(config.min_time), float(config.min_gap))
-    t = low + (1.0 - low) * torch.rand(
-        count, generator=generator, device=device, dtype=dtype
+    base = sample_time_pairs(
+        count,
+        config=config.sampler,
+        generator=generator,
+        device=device,
+        dtype=dtype,
     )
-    if config.corner_prob > 0.0:
-        corner = (
-            torch.rand(count, generator=generator, device=device, dtype=dtype)
-            < float(config.corner_prob)
-        )
-        t = torch.where(corner, torch.ones_like(t), t)
-    else:
-        corner = torch.zeros(count, dtype=torch.bool, device=device)
     if config.pair_mode == "r0":
-        r = torch.zeros(count, device=device, dtype=dtype)
-    else:
-        high = (t - float(config.min_gap)).clamp_min(0.0)
-        r = high * torch.rand(count, generator=generator, device=device, dtype=dtype)
-        if config.r_zero_prob > 0.0:
-            zero = (
-                torch.rand(count, generator=generator, device=device, dtype=dtype)
-                < float(config.r_zero_prob)
-            )
-            r = torch.where(zero, torch.zeros_like(r), r)
-        r = torch.where(corner, torch.zeros_like(r), r)
-    return DriftTimes(t=t, r=r)
+        return DriftTimes(t=base.t, r=torch.zeros_like(base.r))
+    if config.r_zero_prob > 0.0:
+        zero = (
+            torch.rand(count, generator=generator, device=device, dtype=dtype)
+            < float(config.r_zero_prob)
+        )
+        return DriftTimes(
+            t=base.t,
+            r=torch.where(zero, torch.zeros_like(base.r), base.r),
+        )
+    return DriftTimes(t=base.t, r=base.r)
 
 
 def median_pairwise_scale(

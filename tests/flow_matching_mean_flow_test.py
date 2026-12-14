@@ -23,6 +23,7 @@ from flow_matching.config import (
     MeanFlowTrainerConfig,
     MetricConfig,
     ModelConfig,
+    TimeSamplerConfig,
 )
 from flow_matching.contracts import Dataset, MeanFlowPrediction
 from flow_matching.data import build_dataset
@@ -30,6 +31,7 @@ from flow_matching.experiment import run_experiment
 from flow_matching.config import Arm, ExperimentSpec
 from flow_matching.models import MeanFlowMLP, build_mean_flow_model
 from flow_matching.models.mean_flow import flow_map
+from flow_matching.time_sampling import sample_time_pairs
 from flow_matching.trainers import MeanFlowTrainer, build_trainer
 from flow_matching.trainers.drift import DriftField, LaplacianDriftField, compute_drift
 from flow_matching.trainers.mean_flow import (
@@ -203,8 +205,8 @@ def test_flow_map_matches_gaussian_oracle() -> None:
 
 
 def test_drift_time_sampler_modes() -> None:
-    """EN: corner, r0 and all modes produce valid grouped pairs and respect the gap.
-    CN: corner、r0 与 all 模式产生合法的组配对，并遵守间隔约束。"""
+    """EN: corner, r0 and all modes produce valid grouped pairs from the shared sampler.
+    CN: corner、r0 与 all 模式从共享采样器产生合法的组配对。"""
     generator = torch.Generator().manual_seed(3)
     corner = MeanFlowDriftConfig(pair_mode="corner")
     times = sample_drift_times(
@@ -217,7 +219,12 @@ def test_drift_time_sampler_modes() -> None:
     assert torch.allclose(times.t, torch.ones_like(times.t))
     assert torch.allclose(times.r, torch.zeros_like(times.r))
 
-    r0 = MeanFlowDriftConfig(pair_mode="r0", corner_prob=0.0)
+    r0 = MeanFlowDriftConfig(
+        pair_mode="r0",
+        sampler=TimeSamplerConfig(
+            kind="logit_normal", off_diagonal_prob=1.0, corner_prob=0.0, min_time=0.1
+        ),
+    )
     times = sample_drift_times(
         256,
         config=r0,
@@ -226,10 +233,17 @@ def test_drift_time_sampler_modes() -> None:
         dtype=torch.float32,
     )
     assert torch.allclose(times.r, torch.zeros_like(times.r))
-    assert bool((times.t >= r0.min_time).all()) and bool((times.t <= 1.0).all())
-    assert bool((times.t >= r0.min_gap).all())
+    assert bool((times.t >= r0.sampler.min_time).all()) and bool(
+        (times.t <= 1.0).all()
+    )
 
-    all_pairs = MeanFlowDriftConfig(pair_mode="all", corner_prob=0.0, r_zero_prob=0.0)
+    all_pairs = MeanFlowDriftConfig(
+        pair_mode="all",
+        r_zero_prob=0.0,
+        sampler=TimeSamplerConfig(
+            kind="logit_normal", off_diagonal_prob=1.0, corner_prob=0.0, min_time=0.1
+        ),
+    )
     times = sample_drift_times(
         256,
         config=all_pairs,
@@ -238,7 +252,6 @@ def test_drift_time_sampler_modes() -> None:
         dtype=torch.float32,
     )
     assert bool((times.r >= 0.0).all()) and bool((times.r <= times.t).all())
-    assert bool((times.t - times.r >= all_pairs.min_gap - 1e-7).all())
 
 
 def test_median_pairwise_scale_and_degenerate_group() -> None:
@@ -312,9 +325,17 @@ def test_mean_flow_model_rejects_bad_interval() -> None:
 
 
 def test_time_sampler_domain_and_equal_fraction() -> None:
-    """EN: t is in [min_time, 1], r <= t, and r=t has the configured probability.
-    CN: t 在 [min_time, 1]，r <= t，r=t 的频率接近配置概率。"""
-    config = MeanFlowTrainerConfig(t_std=0.8, r_equal_prob=0.5, min_time=1e-3)
+    """EN: t is in [min_time, 1], r <= t, and the off-diagonal probability is respected.
+    CN: t 在 [min_time, 1]，r <= t，且非对角比例符合配置。"""
+    sampler = TimeSamplerConfig(
+        kind="logit_normal",
+        logit_mean=0.8,
+        logit_std=0.8,
+        pairing="sorted_independent",
+        off_diagonal_prob=0.5,
+        min_time=1e-3,
+    )
+    config = MeanFlowTrainerConfig(sampler=sampler)
     generator = torch.Generator().manual_seed(0)
     t, r = sample_mean_flow_times(
         4000,
@@ -325,25 +346,57 @@ def test_time_sampler_domain_and_equal_fraction() -> None:
     )
     assert bool((t >= 1e-3).all()) and bool((t <= 1.0).all())
     assert bool((r >= 0.0).all()) and bool((r <= t).all())
-    equal_fraction = float((r == t).to(torch.float32).mean())
-    assert abs(equal_fraction - 0.5) < 0.03
+    off_diagonal_fraction = float((r < t).to(torch.float32).mean())
+    assert abs(off_diagonal_fraction - 0.5) < 0.03
+
+
+def test_paper_time_sampler_is_sorted_independent() -> None:
+    """EN: the paper sampler sorts two independent draws and respects the off-diagonal mass.
+    CN: 论文采样器对两个独立样本排序，并遵守非对角质量。"""
+    sampler = TimeSamplerConfig(
+        kind="logit_normal",
+        logit_mean=-0.4,
+        logit_std=1.0,
+        pairing="sorted_independent",
+        off_diagonal_prob=0.25,
+        min_time=1e-3,
+    )
+    generator = torch.Generator().manual_seed(5)
+    pairs = sample_time_pairs(
+        8000,
+        config=sampler,
+        generator=generator,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+    )
+    assert bool((pairs.t >= 1e-3).all()) and bool((pairs.t <= 1.0).all())
+    assert bool((pairs.r >= 0.0).all()) and bool((pairs.r <= pairs.t).all())
+    off_diagonal = float((pairs.r < pairs.t).to(torch.float32).mean())
+    assert abs(off_diagonal - 0.25) < 0.02
+    assert float(pairs.t.mean()) >= float(pairs.r.mean())
 
 
 def test_mean_flow_config_validation() -> None:
-    """EN: invalid prediction and sampler parameters fail early.
-    CN: 非法预测空间与采样参数尽早失败。"""
+    """EN: invalid prediction, sampler and drift parameters fail early.
+    CN: 非法预测空间、采样器与漂移参数尽早失败。"""
     with pytest.raises(ValueError, match="prediction"):
         MeanFlowTrainerConfig(prediction="v")  # type: ignore[arg-type]
-    with pytest.raises(ValueError, match="t_std"):
-        MeanFlowTrainerConfig(t_std=0.0)
-    with pytest.raises(ValueError, match="r_equal_prob"):
-        MeanFlowTrainerConfig(r_equal_prob=1.5)
+    with pytest.raises(TypeError, match="TimeSamplerConfig"):
+        MeanFlowTrainerConfig(sampler=object())  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="min_time"):
-        MeanFlowTrainerConfig(min_time=0.0)
-    with pytest.raises(ValueError, match="uniform_prob"):
-        MeanFlowTrainerConfig(uniform_prob=1.5)
+        MeanFlowTrainerConfig(
+            prediction="x", sampler=TimeSamplerConfig(min_time=0.0)
+        )
+    with pytest.raises(ValueError, match="logit_std"):
+        TimeSamplerConfig(logit_std=0.0)
+    with pytest.raises(ValueError, match="off_diagonal_prob"):
+        TimeSamplerConfig(off_diagonal_prob=1.5)
+    with pytest.raises(ValueError, match="min_time"):
+        TimeSamplerConfig(min_time=1.0)
     with pytest.raises(ValueError, match="corner_prob"):
-        MeanFlowTrainerConfig(corner_prob=-0.1)
+        TimeSamplerConfig(corner_prob=-0.1)
+    with pytest.raises(ValueError, match="pairing"):
+        TimeSamplerConfig(pairing="bad")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="grad_clip"):
         MeanFlowTrainerConfig(grad_clip=-1.0)
     with pytest.raises(TypeError, match="MeanFlowDriftConfig"):
@@ -367,10 +420,12 @@ def test_mean_flow_config_validation() -> None:
 
 
 def test_time_sampler_boundary_options() -> None:
-    """EN: uniform and corner mixtures produce valid pairs and the exact inference corner.
-    CN: 均匀与角点混合产生合法配对，并覆盖精确推理角点。"""
+    """EN: uniform and corner options produce valid pairs and the exact inference corner.
+    CN: 均匀与角点选项产生合法配对，并覆盖精确推理角点。"""
     generator = torch.Generator().manual_seed(2)
-    corner = MeanFlowTrainerConfig(corner_prob=1.0)
+    corner = MeanFlowTrainerConfig(
+        sampler=TimeSamplerConfig(corner_prob=1.0)
+    )
     t, r = sample_mean_flow_times(
         64,
         config=corner,
@@ -381,7 +436,7 @@ def test_time_sampler_boundary_options() -> None:
     assert torch.allclose(t, torch.ones_like(t))
     assert torch.allclose(r, torch.zeros_like(r))
 
-    uniform = MeanFlowTrainerConfig(uniform_prob=1.0)
+    uniform = MeanFlowTrainerConfig(sampler=TimeSamplerConfig(kind="uniform"))
     t, r = sample_mean_flow_times(
         256,
         config=uniform,
@@ -389,7 +444,7 @@ def test_time_sampler_boundary_options() -> None:
         device=torch.device("cpu"),
         dtype=torch.float32,
     )
-    assert bool((t >= uniform.min_time).all()) and bool((t <= 1.0).all())
+    assert bool((t >= uniform.sampler.min_time).all()) and bool((t <= 1.0).all())
     assert bool((r >= 0.0).all()) and bool((r <= t).all())
 
 
@@ -509,6 +564,12 @@ def test_mean_flow_hydra_loader() -> None:
         {
             "kind": "mean_flow",
             "batch_size": 4,
+            "sampler": {
+                "kind": "logit_normal",
+                "logit_mean": -0.4,
+                "logit_std": 1.0,
+                "off_diagonal_prob": 0.25,
+            },
             "drift": {
                 "weight": 0.2,
                 "pair_mode": "corner",
@@ -516,13 +577,17 @@ def test_mean_flow_hydra_loader() -> None:
                 "group_size": 4,
                 "positives": 4,
                 "field_config": {"kind": "laplacian", "temperatures": [0.1]},
+                "sampler": {"kind": "uniform", "off_diagonal_prob": 1.0},
             },
         }
     )
     assert isinstance(loaded, MeanFlowTrainerConfig)
+    assert isinstance(loaded.sampler, TimeSamplerConfig)
+    assert loaded.sampler.logit_mean == -0.4
     assert isinstance(loaded.drift, MeanFlowDriftConfig)
     assert isinstance(loaded.drift.field_config, LaplacianDriftConfig)
     assert loaded.drift.field_config.temperatures == (0.1,)
+    assert loaded.drift.sampler.kind == "uniform"
 
 
 def test_mean_flow_factory_and_experiment(tmp_path: Path) -> None:

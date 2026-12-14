@@ -30,12 +30,18 @@ from __future__ import annotations
 import json
 import time
 from dataclasses import dataclass
+from typing import Literal
 
 import numpy as np
 import torch
 from torch import Tensor
 
-from flow_matching.config import DatasetSpec, MeanFlowTrainerConfig, ModelConfig
+from flow_matching.config import (
+    DatasetSpec,
+    MeanFlowTrainerConfig,
+    ModelConfig,
+    TimeSamplerConfig,
+)
 from flow_matching.contracts import Dataset
 from flow_matching.data import build_dataset
 from flow_matching.metrics import EnergyDistance, SlicedW2
@@ -64,6 +70,24 @@ REGION_SAMPLES: int = 2_048
 REGIONS: tuple[str, ...] = ("diag", "corner", "offdiag_t1", "mid", "t0")
 
 
+def _legacy_sampler(
+    *,
+    kind: Literal["logit_normal", "uniform"] = "logit_normal",
+    corner_prob: float = 0.0,
+) -> TimeSamplerConfig:
+    """EN: the pre-refactor repo sampler, kept explicit for the old diagnostics.
+    CN: 重构前的仓库采样器，在旧诊断中显式保留。"""
+    return TimeSamplerConfig(
+        kind=kind,
+        logit_mean=0.8,
+        logit_std=0.8,
+        pairing="conditional_uniform",
+        off_diagonal_prob=0.5,
+        min_time=0.05,
+        corner_prob=corner_prob,
+    )
+
+
 @dataclass(frozen=True)
 class Arm:
     """One diagnostic configuration."""
@@ -71,16 +95,16 @@ class Arm:
     name: str
     steps: int
     lr: float
-    uniform_prob: float
-    corner_prob: float
+    sampler: TimeSamplerConfig
     grad_clip: float
 
 
 ARMS: tuple[Arm, ...] = (
-    Arm("corner10", STEPS, 1e-4, 0.0, 0.1, 0.0),
-    Arm("uniform10", STEPS, 1e-4, 0.1, 0.0, 0.0),
-    Arm("higher_lr", 10_000, 1e-3, 0.0, 0.0, 1.0),
-    Arm("longer", 10_000, 1e-4, 0.0, 0.0, 1.0),
+    Arm("corner10", STEPS, 1e-4, _legacy_sampler(corner_prob=0.1), 0.0),
+    # Historical name; this is now a full uniform-marginal probe, not a 10% mixture.
+    Arm("uniform10", STEPS, 1e-4, _legacy_sampler(kind="uniform"), 0.0),
+    Arm("higher_lr", 10_000, 1e-3, _legacy_sampler(), 1.0),
+    Arm("longer", 10_000, 1e-4, _legacy_sampler(), 1.0),
 )
 
 
@@ -257,11 +281,7 @@ def _train_arm(
         batch_size=BATCH,
         lr=arm.lr,
         log_every=500,
-        t_std=0.8,
-        r_equal_prob=0.5,
-        min_time=0.05,
-        uniform_prob=arm.uniform_prob,
-        corner_prob=arm.corner_prob,
+        sampler=arm.sampler,
         grad_clip=arm.grad_clip,
         prediction="x",
     )
@@ -286,8 +306,9 @@ def _train_arm(
     metrics = {
         "steps": float(arm.steps),
         "lr": float(arm.lr),
-        "uniform_prob": float(arm.uniform_prob),
-        "corner_prob": float(arm.corner_prob),
+        "off_diagonal_prob": float(arm.sampler.off_diagonal_prob),
+        "corner_prob": float(arm.sampler.corner_prob),
+        "min_time": float(arm.sampler.min_time),
         "grad_clip": float(arm.grad_clip),
         "energy_ema": float(energy(ema, target)),
         "energy_raw": float(energy(raw, target)),
@@ -318,7 +339,8 @@ def main() -> int:
     for arm in ARMS:
         print(
             f"\n=== {arm.name}: steps={arm.steps} lr={arm.lr:g} "
-            f"uniform={arm.uniform_prob:g} corner={arm.corner_prob:g} clip={arm.grad_clip:g}"
+            f"kind={arm.sampler.kind} offdiag={arm.sampler.off_diagonal_prob:g} "
+            f"corner={arm.sampler.corner_prob:g} clip={arm.grad_clip:g}"
         )
         result = _train_arm(dataset, target, target_mean, target_basis, arm)
         results[arm.name] = result

@@ -18,13 +18,18 @@ generated distribution on the targets the repository already has.
 | data | 4 096 train / 4 096 evaluation points, `d=2`, seed 0 |
 | model | `MeanFlowMLP`, width 128, 3 hidden layers, `time_features=4`, x-prediction |
 | trainer | Adam, `lr=1e-4`, batch 256, 5 000 steps, one seed |
-| time sampler | `t = sigmoid(0.8 + 0.8 N(0,1))`, `r=t` with probability 0.5, otherwise `r=t*U`, `min_time=0.05` |
+| time sampler (legacy) | `t = sigmoid(0.8 + 0.8 N(0,1))`, `r=t` with probability 0.5, otherwise `r=t*U`, `min_time=0.05` |
 | sampling | one forward pass at `(r=0, t=1)`; t=1 is the noise side, the network output x is the image |
 | evaluation | 4 096 generated vs a fresh 4 096-point target; energy distance and sliced W2, each with a target-to-target floor |
 
 This is **not** the paper's projected high-dimensional toy, and it is **not** an ImageNet run.
 The paper's full-region sampler and architecture are approximated here; only the algorithm
 skeleton (x-prediction, JVP, one-step sample) is the same.
+
+> **Sampler note.** The recorded numbers use the legacy conditional-uniform sampler
+> (`t~logit-normal(0.8,0.8)`, `r=t` with probability 0.5, else `r=tU`, `min_time=0.05`).
+> The local config now writes those values explicitly. `TimeSamplerConfig` defaults to the
+> paper-style sorted-independent logit-normal sampler; reruns with the default will differ.
 
 ## Run
 
