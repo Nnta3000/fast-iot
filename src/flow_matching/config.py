@@ -154,15 +154,19 @@ class MeanFlowTrainerConfig(TrainerConfig):
 
     EN: `prediction="x"` trains the pMF denoised-image parameterization; `"u"` trains the iMF
     average-velocity baseline. `t` is drawn logit-normal and `r=t` with probability
-    `r_equal_prob`; otherwise `r` is uniform on `[0, t]`. `min_time` keeps the `1/t`
-    x-to-u conversion finite. The default Adam learning rate is `1e-4`: the JVP compound
-    field is more sensitive than plain CFM, and `1e-3` is unstable on the first 2-D smoke.
+    `r_equal_prob`; otherwise `r` is uniform on `[0, t]`. `uniform_prob` replaces the base pair
+    with a uniform-`t`, conditional-uniform-`r` draw (an approximation of the paper's
+    longer-training mixture), and `corner_prob` puts explicit mass at the inference corner
+    `(r=0, t=1)`. `min_time` keeps the `1/t` x-to-u
+    conversion finite; `grad_clip > 0` clips gradients before the optimiser step. The default
+    Adam learning rate is `1e-4`: the JVP compound field is more sensitive than plain CFM.
     The corresponding `Arm.coupling` must be `None`; MeanFlow uses independent data/noise pairs.
     CN: `prediction="x"` 训练 pMF 的去噪图像参数化；`"u"` 训练 iMF 平均速度基线。`t` 从
     logit-normal 抽取，以 `r_equal_prob` 的概率取 `r=t`，否则在 `[0,t]` 上均匀取 `r`。
-    `min_time` 保证 x 到 u 的 `1/t` 转换有限。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM
-    更敏感，首个 2-D 冒烟中 `1e-3` 不稳定。对应的 `Arm.coupling` 必须为 `None`；MeanFlow 使用
-    独立的数据/噪声配对。
+    `uniform_prob` 用均匀 `t`、条件均匀 `r` 的配对替换基础配对（近似论文长训练的混合），
+    `corner_prob` 在推理角点 `(r=0,t=1)` 放显式质量。`min_time` 保证 x 到 u 的 `1/t` 转换有限；
+    `grad_clip > 0` 在优化器更新前裁剪梯度。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM
+    更敏感。对应的 `Arm.coupling` 必须为 `None`；MeanFlow 使用独立的数据/噪声配对。
     """
 
     kind: TrainerKind = "mean_flow"
@@ -172,6 +176,9 @@ class MeanFlowTrainerConfig(TrainerConfig):
     t_std: float = 0.8
     r_equal_prob: float = 0.5
     min_time: float = 0.05
+    uniform_prob: float = 0.0
+    corner_prob: float = 0.0
+    grad_clip: float = 0.0
 
     def __post_init__(self) -> None:
         super().__post_init__()
@@ -183,6 +190,12 @@ class MeanFlowTrainerConfig(TrainerConfig):
             raise ValueError(f"r_equal_prob must be in [0, 1], got {self.r_equal_prob}")
         if not 0.0 < self.min_time < 1.0:
             raise ValueError(f"min_time must be in (0, 1), got {self.min_time}")
+        if not 0.0 <= self.uniform_prob <= 1.0:
+            raise ValueError(f"uniform_prob must be in [0, 1], got {self.uniform_prob}")
+        if not 0.0 <= self.corner_prob <= 1.0:
+            raise ValueError(f"corner_prob must be in [0, 1], got {self.corner_prob}")
+        if self.grad_clip < 0.0:
+            raise ValueError(f"grad_clip must be >= 0, got {self.grad_clip}")
 
 
 @dataclass(frozen=True)

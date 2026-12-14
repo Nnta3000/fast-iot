@@ -192,6 +192,39 @@ def test_mean_flow_config_validation() -> None:
         MeanFlowTrainerConfig(r_equal_prob=1.5)
     with pytest.raises(ValueError, match="min_time"):
         MeanFlowTrainerConfig(min_time=0.0)
+    with pytest.raises(ValueError, match="uniform_prob"):
+        MeanFlowTrainerConfig(uniform_prob=1.5)
+    with pytest.raises(ValueError, match="corner_prob"):
+        MeanFlowTrainerConfig(corner_prob=-0.1)
+    with pytest.raises(ValueError, match="grad_clip"):
+        MeanFlowTrainerConfig(grad_clip=-1.0)
+
+
+def test_time_sampler_boundary_options() -> None:
+    """EN: uniform and corner mixtures produce valid pairs and the exact inference corner.
+    CN: 均匀与角点混合产生合法配对，并覆盖精确推理角点。"""
+    generator = torch.Generator().manual_seed(2)
+    corner = MeanFlowTrainerConfig(corner_prob=1.0)
+    t, r = sample_mean_flow_times(
+        64,
+        config=corner,
+        generator=generator,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+    )
+    assert torch.allclose(t, torch.ones_like(t))
+    assert torch.allclose(r, torch.zeros_like(r))
+
+    uniform = MeanFlowTrainerConfig(uniform_prob=1.0)
+    t, r = sample_mean_flow_times(
+        256,
+        config=uniform,
+        generator=generator,
+        device=torch.device("cpu"),
+        dtype=torch.float32,
+    )
+    assert bool((t >= uniform.min_time).all()) and bool((t <= 1.0).all())
+    assert bool((r >= 0.0).all()) and bool((r <= t).all())
 
 
 @pytest.mark.parametrize("prediction", ["x", "u"])
