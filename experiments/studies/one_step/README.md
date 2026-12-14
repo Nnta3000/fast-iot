@@ -13,6 +13,7 @@ CIFAR/ImageNet and not a pretrained feature encoder.
 | study | question | report |
 | --- | --- | --- |
 | `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
+| `mean_flow_toys/` | does the current MeanFlowTrainer produce a usable one-step distribution on the native 2-D toys? | `mean_flow_toys/README.md` (basic check, negative) |
 
 The same study also holds the first isolated field comparison: `gaussian` versus `gaussian_noised` with
 the same Gaussian kernel, sigma, normalization, negatives and scale. It is a diagnostic, not a

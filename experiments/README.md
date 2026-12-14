@@ -51,7 +51,8 @@ experiments/
 │   │   ├── headroom/            headroom beyond W2 OT: toys + CIFAR server script
 │   │   └── cost_learning/       learned cost on toys (soft-target / anchor arms)
 │   └── one_step/
-│       └── drifting_two_gaussians/  Gaussian -> two-Gaussian drifting toy (2-D)
+│       ├── drifting_two_gaussians/  Gaussian -> two-Gaussian drifting toy (2-D)
+│       └── mean_flow_toys/          MeanFlow basic check on native 2-D toys
 ├── benchmarks/                  frozen cross-method contract (PROTOCOL.md)
 ├── theory/                      CONVERGENCE_PROOF.typ, HierarchicalIOT.typ
 ├── reports/                     citable results; reports/README.md is the index
@@ -126,17 +127,19 @@ Records keep their historical names under `out/records/flow_matching_coupling_v{
 ### `studies/one_step/`
 
 One-step generative methods: a generator is trained so that sampling is a **single forward pass**,
-with no ODE, no time variable and (for drifting) no coupling. The shared trainer is
-`src/flow_matching/trainers/drift/`; this is a separate axis from the coupling studies because
-there is no NFE sweep and no pair-based plan to compare.
+with no ODE, no time variable and (for drifting) no coupling. The shared trainers are
+`src/flow_matching/trainers/drift/` and `src/flow_matching/trainers/mean_flow/`; this is a
+separate axis from the coupling studies because there is no NFE sweep and no pair-based plan to
+compare.
 
 | subdirectory | question | report |
 |---|---|---|
 | `drifting_two_gaussians/` | does a one-step drifting generator move Gaussian noise to a two-Gaussian target, and what does the evolution look like? | `drifting_two_gaussians/README.md` (canonical) |
+| `mean_flow_toys/` | does the current MeanFlowTrainer produce a usable one-step distribution on the native 2-D toys? | `mean_flow_toys/README.md` (basic check, negative) |
 
-Records are under `out/one_step/drifting_two_gaussians/` (git-ignored); the figure is
-`F15_drift_two_gaussians`. The same study has the first isolated `gaussian` vs `gaussian_noised` field
-diagnostic, which is study-local and does not add a paper figure.
+Records are under `out/one_step/` (git-ignored). The drifting figure is `F15_drift_two_gaussians`;
+the same study has the first isolated `gaussian` vs `gaussian_noised` field diagnostic. The
+MeanFlow check is a study-local diagnostic, not an F-number and not a paper figure.
 
 ### `benchmarks/`
 
