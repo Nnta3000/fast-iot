@@ -59,7 +59,7 @@ DRIFT_GROUP: int = 128
 DRIFT_POSITIVES: int = 128
 DRIFT_WARMUP: int = 500
 
-ArmMode = Literal["none", "corner", "r0", "all"]
+ArmMode = Literal["none", "corner", "IntermediateDrift", "IntermediateMultiDrift"]
 
 
 @dataclass(frozen=True)
@@ -73,8 +73,8 @@ class ArmSpec:
 ARMS: tuple[ArmSpec, ...] = (
     ArmSpec("pmf", "none"),
     ArmSpec("corner", "corner"),
-    ArmSpec("r0", "r0"),
-    ArmSpec("all", "all"),
+    ArmSpec("IntermediateDrift", "IntermediateDrift"),
+    ArmSpec("IntermediateMultiDrift", "IntermediateMultiDrift"),
 )
 
 
@@ -99,7 +99,7 @@ def _drift_config(mode: ArmMode) -> MeanFlowDriftConfig | None:
     """EN: build the drift configuration for one arm. CN: 构建一个臂的漂移配置。"""
     if mode == "none":
         return None
-    pair_mode: Literal["corner", "r0", "all"] = mode
+    pair_mode: Literal["corner", "IntermediateDrift", "IntermediateMultiDrift"] = mode
     return MeanFlowDriftConfig(
         weight=DRIFT_WEIGHT,
         pair_mode=pair_mode,

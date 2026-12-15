@@ -42,7 +42,7 @@ ModelKind = str
 CouplingKind = str
 TrainerKind = str
 DriftNormalization = Literal["joint", "separate"]
-DriftPairMode = Literal["corner", "r0", "all"]
+DriftPairMode = Literal["corner", "IntermediateDrift", "IntermediateMultiDrift"]
 TimeSamplerKind = Literal["uniform", "logit_normal"]
 TimePairing = Literal["sorted_independent", "conditional_uniform"]
 MetricKind = str
@@ -356,19 +356,21 @@ class MeanFlowDriftConfig:
     EN: The drift batch is split into groups with one `(r, t)` per group. Positives are
     independent data/noise draws noised to `r`; negatives are `F_theta(z_t, r, t)`. Features are
     scaled by the median pairwise distance of the positives, so the kernel bandwidth follows
-    `p_r` rather than the batch's own drift norm. `pair_mode` is `all` for the full region,
-    `r0` for clean-target drift at every `t`, and `corner` for the `(0, 1)` control. `sampler`
+    `p_r` rather than the batch's own drift norm. `pair_mode` is `IntermediateMultiDrift` for
+    the full two-time region, `IntermediateDrift` for clean-target drift at every `t`, and
+    `corner` for the `(0, 1)` control. `sampler`
     supplies the continuous `(r,t)` pairs; its default removes the pMF diagonal because `r=t`
     has zero drift and adds a small `(0,1)` mass for the one-step task.
     CN: 在 MeanFlow 目标上加入两时间漂移项。漂移批次按组划分，每组一个 `(r,t)`。正样本是独立的
     数据/噪声配对并按 `r` 加噪；负样本是 `F_theta(z_t,r,t)`。特征按正样本的中位两两距离缩放，
-    因此核带宽跟随 `p_r`，而不是批次自身的漂移范数。`pair_mode` 为 `all` 时覆盖完整区域，`r0`
-    时在每个 `t` 使用干净目标，`corner` 是 `(0,1)` 对照。`sampler` 提供连续 `(r,t)` 配对；默认
+    因此核带宽跟随 `p_r`，而不是批次自身的漂移范数。`pair_mode` 为 `IntermediateMultiDrift`
+    时覆盖完整区域，`IntermediateDrift` 时在每个 `t` 使用干净目标，`corner` 是 `(0,1)` 对照。
+    `sampler` 提供连续 `(r,t)` 配对；默认
     去掉 pMF 对角线（`r=t` 没有漂移信号），并加入少量 `(0,1)` 质量训练一步任务。
     """
 
     weight: float = 0.1
-    pair_mode: DriftPairMode = "all"
+    pair_mode: DriftPairMode = "IntermediateMultiDrift"
     batch_size: int = 256
     group_size: int = 128
     positives: int = 128
@@ -390,9 +392,10 @@ class MeanFlowDriftConfig:
     def __post_init__(self) -> None:
         if self.weight < 0.0:
             raise ValueError(f"weight must be >= 0, got {self.weight}")
-        if self.pair_mode not in ("corner", "r0", "all"):
+        if self.pair_mode not in ("corner", "IntermediateDrift", "IntermediateMultiDrift"):
             raise ValueError(
-                f"pair_mode must be 'corner', 'r0' or 'all', got {self.pair_mode!r}"
+                "pair_mode must be 'corner', 'IntermediateDrift' or "
+                f"'IntermediateMultiDrift', got {self.pair_mode!r}"
             )
         if self.batch_size < 2:
             raise ValueError(f"batch_size must be >= 2, got {self.batch_size}")

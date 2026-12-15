@@ -65,12 +65,13 @@ def sample_drift_times(
     """Sample one `(r, t)` per drift group.
 
     EN: `corner` returns `(0, 1)` for every group. Otherwise the base pairs come from
-    `config.sampler` (paper-style independent/sorted or the explicit legacy pairing). `r0`
-    then forces `r=0`; `all` keeps the base pairs and applies `r_zero_prob` as an extra
-    boundary mass. The drift loss itself skips `t-r < min_gap`.
+    `config.sampler` (paper-style independent/sorted or the explicit legacy pairing).
+    `IntermediateDrift` then forces `r=0`; `IntermediateMultiDrift` keeps the base pairs and
+    applies `r_zero_prob` as an extra boundary mass. The drift loss itself skips
+    `t-r < min_gap`.
     CN: `corner` 对每组返回 `(0,1)`。否则基础配对来自 `config.sampler`（论文式独立/排序或显式
-    旧配对）。`r0` 随后强制 `r=0`；`all` 保留基础配对，并用 `r_zero_prob` 加入额外边界质量。
-    漂移损失本身会跳过 `t-r<min_gap` 的组。
+    旧配对）。`IntermediateDrift` 随后强制 `r=0`；`IntermediateMultiDrift` 保留基础配对，并用
+    `r_zero_prob` 加入额外边界质量。漂移损失本身会跳过 `t-r<min_gap` 的组。
     """
     if count < 1:
         raise ValueError(f"count must be >= 1, got {count}")
@@ -86,7 +87,7 @@ def sample_drift_times(
         device=device,
         dtype=dtype,
     )
-    if config.pair_mode == "r0":
+    if config.pair_mode == "IntermediateDrift":
         return DriftTimes(t=base.t, r=torch.zeros_like(base.r))
     if config.r_zero_prob > 0.0:
         zero = (

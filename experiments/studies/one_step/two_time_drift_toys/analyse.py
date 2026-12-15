@@ -27,7 +27,8 @@ from matplotlib.lines import Line2D
 OUT: Path = Path("experiments/out/one_step/two_time_drift_toys")
 FIGURE: str = "two_time_drift_toys"
 TARGETS: tuple[str, ...] = ("two_moons", "checkerboard4")
-ARMS: tuple[str, ...] = ("pmf", "corner", "r0", "all")
+ARMS: tuple[str, ...] = ("pmf", "corner", "IntermediateDrift", "IntermediateMultiDrift")
+ARM_ALIASES: dict[str, str] = {"IntermediateDrift": "r0", "IntermediateMultiDrift": "all"}
 COLOR_TARGET = "#606080"
 COLOR_GENERATED = "#ff8020"
 
@@ -47,20 +48,30 @@ def _records() -> list[dict[str, object]]:
 def _arm_record(
     records: list[dict[str, object]], target: str, arm: str
 ) -> dict[str, object]:
-    """EN: find one (target, arm) record. CN: 找一个 (目标, 臂) 记录。"""
-    for record in records:
-        if str(record.get("geometry")) == target and str(record.get("arm")) == arm:
-            return record
+    """EN: find one (target, arm) record, accepting the old arm aliases.
+    CN: 找一个 (目标, 臂) 记录，并接受旧臂名。"""
+    names = (arm, ARM_ALIASES.get(arm))
+    for name in names:
+        if name is None:
+            continue
+        for record in records:
+            if str(record.get("geometry")) == target and str(record.get("arm")) == name:
+                return record
     raise KeyError(f"missing record for {target}/{arm}")
 
 
 def _samples(target: str, arm: str) -> dict[str, np.ndarray]:
-    """EN: read one saved sample file. CN: 读取一个保存的样本文件。"""
-    path = OUT / f"samples_{target}_{arm}.npz"
-    if not path.is_file():
-        raise SystemExit(f"missing {path}")
-    payload = np.load(path)
-    return {key: np.asarray(payload[key]) for key in payload.files}
+    """EN: read one saved sample file, accepting the old arm aliases.
+    CN: 读取一个保存的样本文件，并接受旧臂名。"""
+    names = (arm, ARM_ALIASES.get(arm))
+    for name in names:
+        if name is None:
+            continue
+        path = OUT / f"samples_{target}_{name}.npz"
+        if path.is_file():
+            payload = np.load(path)
+            return {key: np.asarray(payload[key]) for key in payload.files}
+    raise SystemExit(f"missing sample file for {target}/{arm}")
 
 
 def main() -> int:
@@ -210,7 +221,8 @@ def main() -> int:
                 "- Axes: `x_1`, `x_2`; no units.",
                 "- Instances: `two_moons`, `checkerboard4` (native 2-D toys).",
                 "- Methods: pMF x-prediction alone; pMF plus drift at `(0,1)` (`corner`);",
-                "  pMF plus drift at `r=0` for all `t` (`r0`); pMF plus drift over all `r<=t` (`all`).",
+                "  pMF plus IntermediateDrift (`r=0` for all `t`); pMF plus IntermediateMultiDrift",
+                "  (all `r<=t`).",
                 "- Config: 128x3 SiLU MLP; 5 000 steps; Adam `1e-4`; batch 256; one seed;",
                 "  drift batch 256 (2 groups of 128), 128 positives, `lambda=10`, field",
                 "  temperatures `(0.1, 0.5)`, min gap `0.05`, warmup 500.",

@@ -205,8 +205,8 @@ def test_flow_map_matches_gaussian_oracle() -> None:
 
 
 def test_drift_time_sampler_modes() -> None:
-    """EN: corner, r0 and all modes produce valid grouped pairs from the shared sampler.
-    CN: corner、r0 与 all 模式从共享采样器产生合法的组配对。"""
+    """EN: corner, IntermediateDrift and IntermediateMultiDrift modes produce valid pairs.
+    CN: corner、IntermediateDrift 与 IntermediateMultiDrift 模式产生合法的组配对。"""
     generator = torch.Generator().manual_seed(3)
     corner = MeanFlowDriftConfig(pair_mode="corner")
     times = sample_drift_times(
@@ -219,26 +219,26 @@ def test_drift_time_sampler_modes() -> None:
     assert torch.allclose(times.t, torch.ones_like(times.t))
     assert torch.allclose(times.r, torch.zeros_like(times.r))
 
-    r0 = MeanFlowDriftConfig(
-        pair_mode="r0",
+    intermediate = MeanFlowDriftConfig(
+        pair_mode="IntermediateDrift",
         sampler=TimeSamplerConfig(
             kind="logit_normal", off_diagonal_prob=1.0, corner_prob=0.0, min_time=0.1
         ),
     )
     times = sample_drift_times(
         256,
-        config=r0,
+        config=intermediate,
         generator=generator,
         device=torch.device("cpu"),
         dtype=torch.float32,
     )
     assert torch.allclose(times.r, torch.zeros_like(times.r))
-    assert bool((times.t >= r0.sampler.min_time).all()) and bool(
+    assert bool((times.t >= intermediate.sampler.min_time).all()) and bool(
         (times.t <= 1.0).all()
     )
 
-    all_pairs = MeanFlowDriftConfig(
-        pair_mode="all",
+    multi = MeanFlowDriftConfig(
+        pair_mode="IntermediateMultiDrift",
         r_zero_prob=0.0,
         sampler=TimeSamplerConfig(
             kind="logit_normal", off_diagonal_prob=1.0, corner_prob=0.0, min_time=0.1
@@ -246,7 +246,7 @@ def test_drift_time_sampler_modes() -> None:
     )
     times = sample_drift_times(
         256,
-        config=all_pairs,
+        config=multi,
         generator=generator,
         device=torch.device("cpu"),
         dtype=torch.float32,
@@ -470,11 +470,11 @@ def test_mean_flow_trainer_one_step_and_sample(prediction: MeanFlowPrediction) -
 
 
 def test_mean_flow_trainer_with_two_time_drift_smoke() -> None:
-    """EN: the all-(r,t) drift term trains two finite steps and keeps sampling finite.
-    CN: 全 (r,t) 漂移项能完成两步有限训练，并保持采样有限。"""
+    """EN: IntermediateMultiDrift trains two finite steps and keeps sampling finite.
+    CN: IntermediateMultiDrift 能完成两步有限训练，并保持采样有限。"""
     drift = MeanFlowDriftConfig(
         weight=0.1,
-        pair_mode="all",
+        pair_mode="IntermediateMultiDrift",
         batch_size=8,
         group_size=4,
         positives=8,
