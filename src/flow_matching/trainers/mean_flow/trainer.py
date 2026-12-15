@@ -179,31 +179,41 @@ class MeanFlowTrainer:
             return self._result(history)
 
         for offset in range(steps):
-            target_np = dataset.sample(batch_size, split="train", rng=rng)
-            x = torch.as_tensor(target_np, dtype=dtype, device=self.device)
-            if x.shape != (batch_size, self._dim):
-                raise RuntimeError(
-                    f"dataset returned {tuple(x.shape)}, expected ({batch_size}, {self._dim})"
+            loss = torch.zeros((), dtype=dtype, device=self.device)
+            pmf_weight = float(self.config.pmf_weight)
+            t_mean_value = math.nan
+            r_mean_value = math.nan
+            r_equal_fraction = math.nan
+            self._last_pmf_loss = 0.0
+            if pmf_weight > 0.0:
+                target_np = dataset.sample(batch_size, split="train", rng=rng)
+                x = torch.as_tensor(target_np, dtype=dtype, device=self.device)
+                if x.shape != (batch_size, self._dim):
+                    raise RuntimeError(
+                        f"dataset returned {tuple(x.shape)}, expected ({batch_size}, {self._dim})"
+                    )
+                epsilon = torch.randn(
+                    (batch_size, self._dim),
+                    generator=noise_generator,
+                    device=self.device,
+                    dtype=dtype,
                 )
-            epsilon = torch.randn(
-                (batch_size, self._dim),
-                generator=noise_generator,
-                device=self.device,
-                dtype=dtype,
-            )
-            t, r = sample_mean_flow_times(
-                batch_size,
-                config=self.config,
-                generator=time_generator,
-                device=self.device,
-                dtype=dtype,
-            )
-            view_t = t[:, None]
-            z = (1.0 - view_t) * x + view_t * epsilon
-            v = epsilon - x
-            pmf_loss = self._mean_flow_loss(z, r, t, v)
-            loss = pmf_loss
-            self._last_pmf_loss = finite_or_nan(pmf_loss.detach())
+                t, r = sample_mean_flow_times(
+                    batch_size,
+                    config=self.config,
+                    generator=time_generator,
+                    device=self.device,
+                    dtype=dtype,
+                )
+                view_t = t[:, None]
+                z = (1.0 - view_t) * x + view_t * epsilon
+                v = epsilon - x
+                pmf_loss = self._mean_flow_loss(z, r, t, v)
+                loss = pmf_weight * pmf_loss
+                self._last_pmf_loss = finite_or_nan(pmf_loss.detach())
+                t_mean_value = float(t.mean())
+                r_mean_value = float(r.mean())
+                r_equal_fraction = float((r == t).to(dtype).mean())
             self._last_drift_loss = 0.0
             self._last_drift_norm = math.nan
             drift_valid_fraction = 0.0
@@ -267,13 +277,16 @@ class MeanFlowTrainer:
                     times=times,
                 )
                 drift_weight = float(drift_config.weight)
-                loss = pmf_loss + drift_weight * drift_loss
+                loss = loss + drift_weight * drift_loss
                 self._last_drift_loss = finite_or_nan(drift_loss.detach())
                 self._last_drift_norm = drift_diagnostics.drift_norm
                 drift_valid_fraction = drift_diagnostics.valid_fraction
                 drift_t_mean = drift_diagnostics.t_mean
                 drift_r_mean = drift_diagnostics.r_mean
                 drift_scale_mean = drift_diagnostics.scale_mean
+                if pmf_weight == 0.0:
+                    t_mean_value = drift_t_mean
+                    r_mean_value = drift_r_mean
 
             self.optimiser.zero_grad(set_to_none=True)
             loss.backward()
@@ -295,9 +308,10 @@ class MeanFlowTrainer:
                     grad_norm=grad_norm,
                     extra={
                         "batch": float(batch_size),
-                        "t_mean": float(t.mean()),
-                        "r_mean": float(r.mean()),
-                        "r_equal_fraction": float((r == t).to(dtype).mean()),
+                        "t_mean": t_mean_value,
+                        "r_mean": r_mean_value,
+                        "r_equal_fraction": r_equal_fraction,
+                        "pmf_weight": pmf_weight,
                         "pmf_loss": self._last_pmf_loss,
                         "drift_loss": self._last_drift_loss,
                         "drift_norm": self._last_drift_norm,

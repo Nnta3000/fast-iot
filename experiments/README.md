@@ -55,6 +55,7 @@ experiments/
 │       ├── mean_flow_toys/          MeanFlow basic check on native 2-D toys
 │       ├── mean_flow_swiss_roll/    MeanFlow x-vs-u on projected Swiss rolls
 │       ├── mean_flow_swiss_roll_5k/ 5k matched-parameter Swiss-roll check
+│       ├── pure_drift_8gaussians/  pure drift losses on 8-Gaussians
 │       └── two_time_drift_toys/     gradual (r,t) drift on native 2-D toys
 ├── benchmarks/                  frozen cross-method contract (PROTOCOL.md)
 ├── theory/                      CONVERGENCE_PROOF.typ, HierarchicalIOT.typ
@@ -142,6 +143,7 @@ compare.
 | `mean_flow_swiss_roll/` | does x-prediction stay on a projected Swiss-roll manifold and beat u-prediction as D grows? | `mean_flow_swiss_roll/README.md` (x-vs-u reproduced; x underfit) |
 | `mean_flow_swiss_roll_5k/` | can x-prediction produce a usable one-step sample at 5k with the paper-style 7x256 MLP on a noisy projected Swiss roll? | `mean_flow_swiss_roll_5k/README.md` (x-vs-u clear; x underfit) |
 | `two_time_drift_toys/` | does gradual (r,t) drift improve one-step pMF over corner-only and pMF alone? | `two_time_drift_toys/README.md` (corner wins; gradual no gain) |
+| `pure_drift_8gaussians/` | do the pure IntermediateDrift/IntermediateMultiDrift losses train 8-Gaussians, compared with drifting alone? | `pure_drift_8gaussians/README.md` (Drift best; intermediate losses worse) |
 
 Records are under `out/one_step/` (git-ignored). The drifting figure is `F15_drift_two_gaussians`;
 the same study has the first isolated `gaussian` vs `gaussian_noised` field diagnostic. The

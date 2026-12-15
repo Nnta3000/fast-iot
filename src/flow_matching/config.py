@@ -205,20 +205,23 @@ class MeanFlowTrainerConfig(TrainerConfig):
     `r` and `t` independently, sorts them, and sets a fraction to `r=t`; the legacy
     conditional-uniform pairing is available explicitly. `grad_clip > 0` clips gradients
     before the optimiser step. `drift` optionally adds a separate grouped two-time kernel
-    drift batch; see `MeanFlowDriftConfig`. The default Adam learning rate is `1e-4`: the JVP
+    drift batch; see `MeanFlowDriftConfig`. `pmf_weight=0` trains only the drift term and
+    requires a drift config. The default Adam learning rate is `1e-4`: the JVP
     compound field is more sensitive than plain CFM. The corresponding `Arm.coupling` must be
     `None`; MeanFlow uses independent data/noise pairs.
     CN: `prediction="x"` 训练 pMF 的去噪图像参数化；`"u"` 训练 iMF 平均速度基线。`sampler` 负责
     两时间分布：论文独立采样 `r` 与 `t`，排序，并把一部分设为 `r=t`；旧的“条件均匀”配对可显式
     选择。`grad_clip > 0` 在优化器更新前裁剪梯度。`drift` 可选地加入独立的分组两时间核漂移批次；
-    见 `MeanFlowDriftConfig`。默认 Adam 学习率为 `1e-4`：JVP 复合场比普通 CFM 更敏感。对应的
-    `Arm.coupling` 必须为 `None`；MeanFlow 使用独立的数据/噪声配对。
+    见 `MeanFlowDriftConfig`。`pmf_weight=0` 只训练漂移项，且需要漂移配置。默认 Adam 学习率为
+    `1e-4`：JVP 复合场比普通 CFM 更敏感。对应的 `Arm.coupling` 必须为 `None`；MeanFlow 使用独立
+    的数据/噪声配对。
     """
 
     kind: TrainerKind = "mean_flow"
     prediction: MeanFlowPrediction = "x"
     lr: float = 1.0e-4
     sampler: TimeSamplerConfig = field(default_factory=TimeSamplerConfig)
+    pmf_weight: float = 1.0
     grad_clip: float = 0.0
     drift: MeanFlowDriftConfig | None = None
 
@@ -234,13 +237,29 @@ class MeanFlowTrainerConfig(TrainerConfig):
             raise ValueError(
                 "x-prediction needs sampler.min_time > 0 for the 1/t conversion"
             )
-        if self.grad_clip < 0.0:
-            raise ValueError(f"grad_clip must be >= 0, got {self.grad_clip}")
+        if self.pmf_weight < 0.0:
+            raise ValueError(f"pmf_weight must be >= 0, got {self.pmf_weight}")
         if self.drift is not None and not isinstance(self.drift, MeanFlowDriftConfig):
             raise TypeError(
                 f"drift must be a MeanFlowDriftConfig or None, got "
                 f"{type(self.drift).__name__}"
             )
+        if self.pmf_weight == 0.0 and self.drift is None:
+            raise ValueError("pmf_weight=0 requires a drift config")
+        if (
+            self.pmf_weight == 0.0
+            and self.drift is not None
+            and self.drift.weight == 0.0
+        ):
+            raise ValueError("pmf_weight=0 requires a positive drift weight")
+        if (
+            self.pmf_weight == 0.0
+            and self.drift is not None
+            and self.drift.warmup_steps > 0
+        ):
+            raise ValueError("pmf_weight=0 does not use a drift warmup")
+        if self.grad_clip < 0.0:
+            raise ValueError(f"grad_clip must be >= 0, got {self.grad_clip}")
 
 
 @dataclass(frozen=True)

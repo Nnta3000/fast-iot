@@ -399,6 +399,10 @@ def test_mean_flow_config_validation() -> None:
         TimeSamplerConfig(pairing="bad")  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="grad_clip"):
         MeanFlowTrainerConfig(grad_clip=-1.0)
+    with pytest.raises(ValueError, match="pmf_weight"):
+        MeanFlowTrainerConfig(pmf_weight=-1.0)
+    with pytest.raises(ValueError, match="pmf_weight=0 requires"):
+        MeanFlowTrainerConfig(pmf_weight=0.0)
     with pytest.raises(TypeError, match="MeanFlowDriftConfig"):
         MeanFlowTrainerConfig(drift=object())  # type: ignore[arg-type]
     with pytest.raises(ValueError, match="weight"):
@@ -504,6 +508,42 @@ def test_mean_flow_trainer_with_two_time_drift_smoke() -> None:
     samples = trainer.sample(5, seed=0)
     assert samples.shape == (5, 2)
     assert np.all(np.isfinite(samples))
+
+
+def test_mean_flow_trainer_pure_two_time_drift_smoke() -> None:
+    """EN: pmf_weight=0 trains only the drift term and has zero pMF loss.
+    CN: pmf_weight=0 只训练漂移项，pMF 损失为零。"""
+    drift = MeanFlowDriftConfig(
+        weight=1.0,
+        pair_mode="IntermediateMultiDrift",
+        batch_size=8,
+        group_size=4,
+        positives=8,
+        field_config=LaplacianDriftConfig(temperatures=(0.1,)),
+        warmup_steps=0,
+    )
+    config = MeanFlowTrainerConfig(
+        batch_size=8,
+        lr=1e-2,
+        log_every=1,
+        prediction="x",
+        pmf_weight=0.0,
+        grad_clip=1.0,
+        drift=drift,
+    )
+    trainer = MeanFlowTrainer(_model(), config, device="cpu")
+    result = trainer.fit(
+        _dataset(),
+        None,
+        steps=2,
+        seed=0,
+        batch_size=8,
+        device="cpu",
+    )
+    assert np.isfinite(result.final_loss)
+    assert result.metrics["pmf_loss"] == 0.0
+    assert np.isfinite(result.metrics["drift_loss"])
+    assert trainer.sample(5, seed=0).shape == (5, 2)
 
 
 def test_mean_flow_trainer_rejects_coupling_and_nfe() -> None:
