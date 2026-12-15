@@ -18,6 +18,7 @@ CIFAR/ImageNet and not a pretrained feature encoder.
 | `mean_flow_swiss_roll_5k/` | can x-prediction produce a usable one-step sample at 5k with the paper-style 7x256 MLP on a noisy projected Swiss roll? | `mean_flow_swiss_roll_5k/README.md` (x-vs-u clear; x underfit) |
 | `two_time_drift_toys/` | does gradual (r,t) drift improve one-step pMF over corner-only and pMF alone? | `two_time_drift_toys/README.md` (corner wins; gradual no gain) |
 | `pure_drift_8gaussians/` | do the pure IntermediateDrift/IntermediateMultiDrift losses train 8-Gaussians, compared with drifting alone? | `pure_drift_8gaussians/README.md` (Drift best; intermediate losses worse) |
+| `multistep_8gaussians/` | does composing a pure IntermediateMultiDrift model on decreasing time grids improve 8-Gaussians? | `multistep_8gaussians/README.md` (K=8 best; improves K=1, below floor) |
 
 The same study also holds the first isolated field comparison: `gaussian` versus `gaussian_noised` with
 the same Gaussian kernel, sigma, normalization, negatives and scale. It is a diagnostic, not a
