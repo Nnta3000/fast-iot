@@ -193,8 +193,11 @@ Rules:
   and the explicit legacy conditional-uniform pairing. The trainer rejects a coupling because
   `CouplingContext.model` is a `VelocityModel`, not a two-time MeanFlow model.
   `MeanFlowDriftConfig` optionally adds a separate grouped drift batch: one `(r,t)` per group,
-  independent positives noised to `r`, features scaled by the median pairwise positive distance,
-  and `MSE(y, sg(y+V))`; `pair_mode="IntermediateMultiDrift"` is the full region,
+  independent positives noised to `r`, features scaled by the median pairwise positive distance
+  (or a fixed `feature_scale`) for the kernel, and `MSE(y, sg(y+V))` in raw feature units by
+  default (`loss_weighting="raw"`, averaged uniformly over valid groups; equals `DriftTrainer`
+  at `corner`). `loss_weighting="normalized"` is an explicit reference option weighting raw
+  errors by `1/s(r)^2`; `pair_mode="IntermediateMultiDrift"` is the full region,
   `"IntermediateDrift"` and `"corner"` are controls.
   The pMF batch keeps its per-sample sampler. The main code is `trainers/mean_flow/drift.py`.
 - `WeightedCFMTrainer`: same loop with `PairBatch.weights` (mac_topk); validates weights.

@@ -9,15 +9,19 @@ CN: 覆盖两时间模型契约、(t,r) 采样、JVP 训练步、一步采样、
 
 from __future__ import annotations
 
+import copy
 import tempfile
+from dataclasses import replace
 from pathlib import Path
 
 import numpy as np
 import pytest
 import torch
+from jaxtyping import Float
 
 from flow_matching.config import (
     DatasetSpec,
+    DriftTrainerConfig,
     LaplacianDriftConfig,
     MeanFlowDriftConfig,
     MeanFlowTrainerConfig,
@@ -25,15 +29,20 @@ from flow_matching.config import (
     ModelConfig,
     TimeSamplerConfig,
 )
-from flow_matching.contracts import Dataset, MeanFlowPrediction
+from flow_matching.contracts import Dataset, MeanFlowPrediction, Split
 from flow_matching.data import build_dataset
 from flow_matching.experiment import run_experiment
 from flow_matching.config import Arm, ExperimentSpec
 from flow_matching.models import MeanFlowMLP, build_mean_flow_model
 from flow_matching.models.mean_flow import flow_map
 from flow_matching.time_sampling import sample_time_pairs
-from flow_matching.trainers import MeanFlowTrainer, build_trainer
-from flow_matching.trainers.drift import DriftField, LaplacianDriftField, compute_drift
+from flow_matching.trainers import DriftTrainer, MeanFlowTrainer, build_trainer
+from flow_matching.trainers.drift import (
+    DriftField,
+    LaplacianDriftField,
+    build_drift_field,
+    compute_drift,
+)
 from flow_matching.trainers.mean_flow import (
     DriftTimes,
     median_pairwise_scale,
@@ -268,9 +277,23 @@ def test_median_pairwise_scale_and_degenerate_group() -> None:
     assert float(scale[1]) > 0.0
 
 
+def test_mean_flow_drift_config_explicit_weighting_and_feature_scale_validation() -> None:
+    """EN: the explicit weighting and optional feature scale validate their domains.
+    CN: 显式权重与可选特征尺度校验取值范围。"""
+    with pytest.raises(ValueError, match="loss_weighting"):
+        MeanFlowDriftConfig(loss_weighting="bad")  # type: ignore[arg-type]
+    with pytest.raises(ValueError, match="feature_scale"):
+        MeanFlowDriftConfig(feature_scale=0.0)
+    with pytest.raises(TypeError, match="feature_scale"):
+        MeanFlowDriftConfig(feature_scale="x")  # type: ignore[arg-type]
+    config = MeanFlowDriftConfig(feature_scale=2.5, loss_weighting="normalized")
+    assert config.feature_scale == 2.5
+    assert config.loss_weighting == "normalized"
+
+
 def test_two_time_drift_loss_corner_is_plain_drifting() -> None:
-    """EN: at (0,1) the normalized group loss is exactly the drifting regression.
-    CN: 在 (0,1) 处，归一化组损失就是普通 drifting 回归。"""
+    """EN: at (0,1), raw weighting matches raw drifting and normalized weighting is explicit.
+    CN: 在 (0,1) 处，raw 权重匹配原始 drifting，normalized 权重是显式选项。"""
     torch.manual_seed(4)
     velocity = torch.tensor([0.5, -0.25])
     model = _LinearXModel(velocity)
@@ -304,9 +327,187 @@ def test_two_time_drift_loss_corner_is_plain_drifting() -> None:
     drift = compute_drift(
         y_norm.detach(), pos_norm, y_norm.detach(), temperature=0.1
     )
-    expected = ((y_norm - (y_norm.detach() + drift).detach()) ** 2).mean()
-    assert torch.allclose(loss, expected, atol=1e-6)
+    raw_current = y[0]
+    drift_raw = drift * scale[0]
+    expected_raw = (
+        (raw_current - (raw_current.detach() + drift_raw).detach()) ** 2
+    ).mean()
+    assert torch.allclose(loss, expected_raw, atol=1e-6)
+    assert torch.allclose(
+        loss, ((y_norm - (y_norm.detach() + drift).detach()) ** 2).mean() * scale[0] ** 2,
+        atol=1e-6,
+    )
+    normalized_config = replace(config, loss_weighting="normalized")
+    loss_norm, _ = two_time_drift_loss(
+        model,
+        _field(),
+        normalized_config,
+        x=x,
+        epsilon=epsilon,
+        positive_x=positive_x,
+        positive_epsilon=positive_epsilon,
+        times=times,
+    )
+    expected_norm = ((y_norm - (y_norm.detach() + drift).detach()) ** 2).mean()
+    assert torch.allclose(loss_norm, expected_norm, atol=1e-6)
+    assert torch.allclose(loss, loss_norm * scale[0] ** 2, atol=1e-6)
     assert diagnostics.valid_fraction == 1.0
+
+
+class _TinyCornerBody(torch.nn.Module):
+    """EN: small trainable map shared by the Drift/MeanFlow parity test. CN: Drift/MeanFlow 等价性测试共享的小型可训练映射。"""
+
+    def __init__(self, dim: int = 4, hidden: int = 8) -> None:
+        super().__init__()
+        self.dim = dim
+        self.net = torch.nn.Sequential(
+            torch.nn.Linear(dim, hidden),
+            torch.nn.SiLU(),
+            torch.nn.Linear(hidden, dim),
+        )
+
+    def forward(self, z: torch.Tensor) -> torch.Tensor:
+        return self.net(z)
+
+
+class _GeneratorFromBody(torch.nn.Module):
+    """EN: time-free adapter for DriftTrainer. CN: DriftTrainer 的无时间适配器。"""
+
+    def __init__(self, body: _TinyCornerBody) -> None:
+        super().__init__()
+        self.body = body
+        self.dim = body.dim
+
+    def forward(self, epsilon: torch.Tensor) -> torch.Tensor:
+        return self.body(epsilon)
+
+
+class _MeanFlowFromBody(torch.nn.Module):
+    """EN: corner MeanFlow adapter sharing the same body. CN: 共享主体的角点 MeanFlow 适配器。"""
+
+    prediction: MeanFlowPrediction = "x"
+
+    def __init__(self, body: _TinyCornerBody) -> None:
+        super().__init__()
+        self.body = body
+        self.dim = body.dim
+
+    def forward(
+        self, z: torch.Tensor, r: torch.Tensor, t: torch.Tensor
+    ) -> torch.Tensor:
+        del r, t
+        return self.body(z)
+
+
+class _FixedDataset:
+    """EN: returns fixed positives for one-step parity testing. CN: 为一步等价性测试返回固定正样本。"""
+
+    spec: DatasetSpec
+
+    def __init__(self, rows: torch.Tensor) -> None:
+        self._rows = rows.detach().cpu().numpy()
+        self.spec = DatasetSpec(
+            kind="two_moons",
+            dim=int(rows.shape[1]),
+            n_train=int(rows.shape[0]),
+            n_eval=1,
+        )
+
+    def sample(
+        self,
+        n: int,
+        *,
+        split: Split,
+        rng: np.random.Generator,
+    ) -> Float[np.ndarray, "n d"]:
+        del split, rng
+        if n > self._rows.shape[0]:
+            raise ValueError(f"requested {n} rows, only {self._rows.shape[0]} fixed")
+        return np.asarray(self._rows[:n], dtype=np.float64)
+
+
+def test_corner_two_time_loss_matches_drift_trainer_loss_and_gradients() -> None:
+    """EN: with the same map, batch, positives and field, corner raw loss/gradients equal DriftTrainer.
+    CN: 相同映射、批次、正样本与场下，corner raw 损失和梯度与 DriftTrainer 一致。"""
+    dim = 4
+    batch = 8
+    positives = 8
+    seed = 0
+    raw_temperature = 0.3
+    torch.manual_seed(123)
+    initial_body = _TinyCornerBody(dim=dim, hidden=6).double()
+    drift_body = copy.deepcopy(initial_body)
+    mf_body = copy.deepcopy(initial_body)
+    positive = torch.randn((positives, dim), dtype=torch.float64)
+    dataset = _FixedDataset(positive)
+    noise_generator = torch.Generator(device="cpu").manual_seed(seed)
+    epsilon = torch.randn((batch, dim), generator=noise_generator, dtype=torch.float64)
+
+    drift_config = DriftTrainerConfig(
+        kind="drift",
+        lr=1.0e-3,
+        batch_size=batch,
+        ema_decay=0.999,
+        log_every=1,
+        n_pos=positives,
+        feature_kind="identity",
+        field_config=LaplacianDriftConfig(temperatures=(raw_temperature,)),
+    )
+    drift_trainer = DriftTrainer(
+        _GeneratorFromBody(drift_body), drift_config, device="cpu"
+    )
+    drift_result = drift_trainer.fit(
+        dataset,
+        None,
+        steps=1,
+        seed=seed,
+        batch_size=batch,
+        device="cpu",
+    )
+
+    scale = float(median_pairwise_scale(positive.unsqueeze(0))[0])
+    relative_temperature = raw_temperature / scale
+    mf_config = MeanFlowDriftConfig(
+        weight=1.0,
+        pair_mode="corner",
+        batch_size=batch,
+        group_size=batch,
+        positives=positives,
+        field_config=LaplacianDriftConfig(temperatures=(relative_temperature,)),
+        min_gap=0.05,
+        warmup_steps=0,
+        loss_weighting="raw",
+        feature_scale=scale,
+    )
+    mf_field = build_drift_field(mf_config.field_config)
+    x = torch.zeros((1, batch, dim), dtype=torch.float64)
+    positive_epsilon = torch.zeros((1, positives, dim), dtype=torch.float64)
+    times = DriftTimes(
+        t=torch.ones(1, dtype=torch.float64),
+        r=torch.zeros(1, dtype=torch.float64),
+    )
+    mf_model = _MeanFlowFromBody(mf_body)
+    mf_loss, _diagnostics = two_time_drift_loss(
+        mf_model,
+        mf_field,
+        mf_config,
+        x=x,
+        epsilon=epsilon.unsqueeze(0),
+        positive_x=positive.unsqueeze(0),
+        positive_epsilon=positive_epsilon,
+        times=times,
+    )
+    mf_loss.backward()
+    assert float(mf_loss.detach()) == pytest.approx(float(drift_result.final_loss), rel=1e-5, abs=1e-7)
+    for (drift_name, drift_param), (mf_name, mf_param) in zip(
+        drift_body.named_parameters(), mf_body.named_parameters(), strict=True
+    ):
+        assert drift_name == mf_name
+        assert drift_param.grad is not None
+        assert mf_param.grad is not None
+        torch.testing.assert_close(
+            drift_param.grad, mf_param.grad, atol=1e-6, rtol=1e-5
+        )
 
 
 def _field() -> DriftField:

@@ -43,6 +43,7 @@ CouplingKind = str
 TrainerKind = str
 DriftNormalization = Literal["joint", "separate"]
 DriftPairMode = Literal["corner", "IntermediateDrift", "IntermediateMultiDrift"]
+DriftLossWeighting = Literal["raw", "normalized"]
 TimeSamplerKind = Literal["uniform", "logit_normal"]
 TimePairing = Literal["sorted_independent", "conditional_uniform"]
 MetricKind = str
@@ -375,17 +376,25 @@ class MeanFlowDriftConfig:
     EN: The drift batch is split into groups with one `(r, t)` per group. Positives are
     independent data/noise draws noised to `r`; negatives are `F_theta(z_t, r, t)`. Features are
     scaled by the median pairwise distance of the positives, so the kernel bandwidth follows
-    `p_r` rather than the batch's own drift norm. `pair_mode` is `IntermediateMultiDrift` for
-    the full two-time region, `IntermediateDrift` for clean-target drift at every `t`, and
-    `corner` for the `(0, 1)` control. `sampler`
-    supplies the continuous `(r,t)` pairs; its default removes the pMF diagonal because `r=t`
-    has zero drift and adds a small `(0,1)` mass for the one-step task.
+    `p_r` rather than the batch's own drift norm; `feature_scale` optionally fixes that scale
+    instead. `pair_mode` is `IntermediateMultiDrift` for the full two-time region,
+    `IntermediateDrift` for clean-target drift at every `t`, and `corner` for the `(0, 1)`
+    control. `sampler` supplies the continuous `(r,t)` pairs; its default removes the pMF
+    diagonal because `r=t` has zero drift and adds a small `(0,1)` mass for the one-step task.
+    `loss_weighting="raw"` computes each group's regression loss in raw feature units and
+    averages uniformly over valid groups (equal pair weights; at `corner` this equals
+    `DriftTrainer`'s pixel MSE). `loss_weighting="normalized"` computes the loss in the
+    median-normalized feature units, which explicitly weights raw errors by `1 / s(r)^2`; it
+    is kept as a named reference option rather than the default.
     CN: 在 MeanFlow 目标上加入两时间漂移项。漂移批次按组划分，每组一个 `(r,t)`。正样本是独立的
     数据/噪声配对并按 `r` 加噪；负样本是 `F_theta(z_t,r,t)`。特征按正样本的中位两两距离缩放，
-    因此核带宽跟随 `p_r`，而不是批次自身的漂移范数。`pair_mode` 为 `IntermediateMultiDrift`
-    时覆盖完整区域，`IntermediateDrift` 时在每个 `t` 使用干净目标，`corner` 是 `(0,1)` 对照。
-    `sampler` 提供连续 `(r,t)` 配对；默认
-    去掉 pMF 对角线（`r=t` 没有漂移信号），并加入少量 `(0,1)` 质量训练一步任务。
+    因此核带宽跟随 `p_r`，而不是批次自身的漂移范数；`feature_scale` 可选地固定该尺度。
+    `pair_mode` 为 `IntermediateMultiDrift` 时覆盖完整区域，`IntermediateDrift` 时在每个 `t`
+    使用干净目标，`corner` 是 `(0,1)` 对照。`sampler` 提供连续 `(r,t)` 配对；默认去掉 pMF
+    对角线（`r=t` 没有漂移信号），并加入少量 `(0,1)` 质量训练一步任务。
+    `loss_weighting="raw"` 在原始特征单位中计算每组回归损失并对有效组等权平均（每个配对权重相同；
+    `corner` 时等于 `DriftTrainer` 的像素 MSE）。`loss_weighting="normalized"` 在中位归一化特征
+    单位中计算损失，等价于显式按 `1 / s(r)^2` 加权原始误差；作为具名参考选项保留而非默认。
     """
 
     weight: float = 0.1
@@ -407,6 +416,8 @@ class MeanFlowDriftConfig:
     warmup_steps: int = 0
     feature_kind: str = "identity"
     r_thr: float = 1.0
+    loss_weighting: DriftLossWeighting = "raw"
+    feature_scale: float | None = None
 
     def __post_init__(self) -> None:
         if self.weight < 0.0:
@@ -448,6 +459,22 @@ class MeanFlowDriftConfig:
             )
         if not 0.0 < self.r_thr <= 1.0:
             raise ValueError(f"r_thr must be in (0, 1], got {self.r_thr}")
+        if self.loss_weighting not in ("raw", "normalized"):
+            raise ValueError(
+                "loss_weighting must be 'raw' or 'normalized', got "
+                f"{self.loss_weighting!r}"
+            )
+        if self.feature_scale is not None:
+            if isinstance(self.feature_scale, bool) or not isinstance(
+                self.feature_scale, (int, float)
+            ):
+                raise TypeError(
+                    f"feature_scale must be a positive number or None, got {self.feature_scale!r}"
+                )
+            if float(self.feature_scale) <= 0.0:
+                raise ValueError(
+                    f"feature_scale must be > 0, got {self.feature_scale}"
+                )
 
 
 @dataclass(frozen=True)

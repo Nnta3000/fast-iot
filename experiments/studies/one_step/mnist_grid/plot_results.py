@@ -126,14 +126,14 @@ def _sample_path(arm: str, seed: int, lr: float) -> Path:
 def _load_samples(
     arm: str, seed: int, lr: float
 ) -> tuple[Float[np.ndarray, "n d"], Float[np.ndarray, "n d"]]:
-    """EN: load EMA and target pixels for one arm. CN: 读取一个臂的 EMA 与目标像素。"""
+    """EN: load raw-weight and target pixels for one arm. CN: 读取一个臂的 raw 权重与目标像素。"""
     path = _sample_path(arm, seed, lr)
     if not path.is_file():
         raise SystemExit(f"missing {path}; rerun the grid first")
     payload = np.load(path)
-    ema = np.asarray(payload["ema"], dtype=np.float64)
+    raw = np.asarray(payload["raw"], dtype=np.float64)
     target = np.asarray(payload["target"], dtype=np.float64)
-    return ema, target
+    return raw, target
 
 
 def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
@@ -149,11 +149,11 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         if not matches:
             continue
         record = matches[0]
-        ema, arm_target = _load_samples(arm, record.seed, record.lr)
+        raw, arm_target = _load_samples(arm, record.seed, record.lr)
         if target is None:
             target = arm_target
             rows.append(("target", target))
-        rows.append((arm, ema))
+        rows.append((arm, raw))
     if not rows:
         raise SystemExit("no sample files found; run the grid first")
     fig, axes = plt.subplots(
@@ -174,7 +174,7 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         0.01,
         0.955,
         "MNIST 28x28, identity pixels; 128x3 SiLU MLP; batch 256; 5 000 steps; "
-        f"Adam 1e-3; seed {SAMPLE_SEED}; EMA samples, 10 per arm.",
+        f"Adam 1e-3; seed {SAMPLE_SEED}; raw-weight samples, 10 per arm.",
         ha="left",
         fontsize=8,
         color="#555555",
@@ -195,7 +195,7 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
                         name,
                         column,
                         "target" if name == "target" else SAMPLE_SEED,
-                        "target" if name == "target" else "ema",
+                        "target" if name == "target" else "raw",
                     ]
                 )
 
@@ -210,7 +210,7 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         "- Values: pixels in [-1, 1], displayed with gray colormap vmin=-1, vmax=1.",
         "- Instance: `mnist` eval split; seed 0 for samples.",
         "- Config: 128-wide 3-hidden-layer SiLU MLP; batch 256; 5 000 steps; Adam 1e-3;",
-        "  identity-pixel drift features; EMA samples at (r=0, t=1); 2 048 eval samples/seed.",
+        "  identity-pixel drift features; raw-weight samples at (r=0, t=1); 2 048 eval samples/seed.",
         "- Sources: `samples_*.npz` and `records.json` in this directory (git-ignored,",
         "  regenerated from `experiments/studies/one_step/mnist_grid/run.py`).",
         "- Conventions: each cell is one distinct sample drawn with the seed-0 generator;",
@@ -223,87 +223,87 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
 
 
 def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
-    """EN: draw the per-arm pixel-metric summary. CN: 绘制逐臂像素指标摘要图。"""
+    """EN: draw the per-arm pixel-metric summary for raw and EMA weights.
+    CN: 绘制 raw 与 EMA 权重的逐臂像素指标摘要图。"""
     present = [arm for arm in ARM_NAMES if any(r.arm == arm for r in records)]
     if not present:
         raise SystemExit("no records found; run the grid first")
-    fig, axes = plt.subplots(1, 2, figsize=(13.0, 4.8))
+    fig, axes = plt.subplots(1, 2, figsize=(14.5, 5.0))
     panels = (
-        ("mmd_ema", "mmd_floor", "RBF MMD (EMA)", "mmd"),
-        ("fid_ema", "fid_floor", "Identity-pixel FID (EMA)", "pixel_fid"),
+        ("mmd_raw", "mmd_ema", "mmd_floor", "RBF MMD (log scale)", "rbf_mmd"),
+        (
+            "fid_raw",
+            "fid_ema",
+            "fid_floor",
+            "Identity-pixel FID (log scale)",
+            "pixel_fid",
+        ),
     )
     x = np.arange(len(present), dtype=np.float64)
-    colors = plt.cm.tab10(np.linspace(0.0, 0.9, len(present)))
+    width = 0.36
+    colors = {"raw": "#4C72B0", "ema": "#DD8452"}
     csv_rows: list[list[object]] = []
-    for axis, (metric_attr, floor_attr, ylabel, metric_name) in zip(
+    for axis, (raw_attr, ema_attr, floor_attr, ylabel, metric_name) in zip(
         axes, panels, strict=True
     ):
-        means: list[float] = []
-        stds: list[float] = []
         floors: list[float] = []
-        for arm in present:
-            arm_records = sorted(
-                (record for record in records if record.arm == arm),
-                key=lambda record: record.seed,
-            )
-            values = np.asarray(
-                [getattr(record, metric_attr) for record in arm_records], dtype=np.float64
-            )
-            floor_values = [
-                getattr(record, floor_attr) for record in arm_records
-            ]
-            means.append(float(values.mean()))
-            stds.append(float(values.std()))
-            floors.append(float(np.mean(floor_values)))
-            for record in arm_records:
-                csv_rows.append(
-                    [
-                        arm,
-                        record.seed,
-                        metric_name,
-                        "seed",
-                        float(getattr(record, metric_attr)),
-                    ]
+        for weight_index, (weighting, attr) in enumerate(
+            (("raw", raw_attr), ("ema", ema_attr))
+        ):
+            means: list[float] = []
+            stds: list[float] = []
+            for arm in present:
+                arm_records = sorted(
+                    (record for record in records if record.arm == arm),
+                    key=lambda record: record.seed,
                 )
-            csv_rows.append([arm, "mean", metric_name, "mean", means[-1]])
-            csv_rows.append([arm, "std", metric_name, "std", stds[-1]])
-            for record in arm_records:
-                csv_rows.append(
-                    [
-                        "floor",
-                        record.seed,
-                        metric_name,
-                        "seed",
-                        float(getattr(record, floor_attr)),
-                    ]
+                values = np.asarray(
+                    [getattr(record, attr) for record in arm_records], dtype=np.float64
                 )
-        means_array = np.asarray(means, dtype=np.float64)
-        stds_array = np.asarray(stds, dtype=np.float64)
-        axis.bar(
-            x,
-            means_array,
-            yerr=stds_array,
-            capsize=3,
-            color=colors,
-            alpha=0.8,
-            label="EMA samples (mean ± std over seeds)",
-        )
-        for arm_index, arm in enumerate(present):
-            arm_records = sorted(
-                (record for record in records if record.arm == arm),
-                key=lambda record: record.seed,
+                means.append(float(values.mean()))
+                stds.append(float(values.std()))
+                for record in arm_records:
+                    csv_rows.append(
+                        [
+                            arm,
+                            weighting,
+                            record.seed,
+                            metric_name,
+                            "seed",
+                            float(getattr(record, attr)),
+                        ]
+                    )
+                csv_rows.append(
+                    [arm, weighting, "mean", metric_name, "mean", means[-1]]
+                )
+                csv_rows.append(
+                    [arm, weighting, "std", metric_name, "std", stds[-1]]
+                )
+            offset = -width / 2.0 if weight_index == 0 else width / 2.0
+            axis.bar(
+                x + offset,
+                means,
+                width=width,
+                yerr=stds,
+                capsize=2.5,
+                color=colors[weighting],
+                alpha=0.85,
+                label=f"{'Raw' if weighting == 'raw' else 'EMA'} samples",
             )
-            axis.scatter(
-                np.full(len(arm_records), x[arm_index]),
-                [getattr(record, metric_attr) for record in arm_records],
-                color="black",
-                s=14,
-                zorder=3,
-                label="individual seed" if arm_index == 0 else None,
+        for record in records:
+            floors.append(float(getattr(record, floor_attr)))
+            csv_rows.append(
+                [
+                    "floor",
+                    "real",
+                    record.seed,
+                    metric_name,
+                    "seed",
+                    float(getattr(record, floor_attr)),
+                ]
             )
-        floor_mean = float(np.mean(floors))
         axis.axhline(
-            floor_mean,
+            float(np.mean(floors)),
             color="black",
             linestyle="--",
             linewidth=1.0,
@@ -324,7 +324,8 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         0.01,
         0.925,
         "MNIST 28x28, identity pixels; 128x3 SiLU MLP; batch 256; 5 000 steps; "
-        f"Adam 1e-3; seeds {seed_text}; 2 048 eval samples/seed; log y-axis.",
+        f"Adam 1e-3; seeds {seed_text}; 2 048 eval samples/seed; raw and EMA weights; "
+        "log y-axis.",
         ha="left",
         fontsize=8,
         color="#555555",
@@ -337,7 +338,7 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
     csv_path = OUT / "mnist_metrics.csv"
     with csv_path.open("w", encoding="utf-8", newline="") as handle:
         writer = csv.writer(handle)
-        writer.writerow(["arm", "seed", "metric", "statistic", "value"])
+        writer.writerow(["arm", "weighting", "seed", "metric", "statistic", "value"])
         writer.writerows(csv_rows)
 
     caption_path = OUT / "mnist_metrics_caption.md"
@@ -345,14 +346,15 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         "# MNIST pixel-space metrics",
         "",
         "- X axis: arms in run order (categorical).",
-        "- Y axis: RBF-kernel MMD and identity-pixel Fréchet distance (unitless, log scale).",
+        "- Y axes: RBF-kernel MMD and identity-pixel Frechet distance (unitless, log scale).",
         "- Instance: `mnist` train 60k / eval 10k; 2 048 target samples per seed;",
         "  real-vs-real floor from two disjoint train draws per seed.",
         "- Config: identity pixels; 128-wide 3-hidden-layer SiLU MLP; batch 256;",
-        "  5 000 steps; Adam 1e-3; paper-default pMF/drift time samplers;",
-        f"  seeds {seed_text}.",
-        "- Bars: mean across seeds; error bars: population std; black dots: individual seeds.",
-        "- Dashed black line: mean target-to-target floor across seeds.",
+        "  5 000 steps; Adam 1e-3; raw-pixel uniform drift loss; paper-default",
+        f"  pMF/drift time samplers; seeds {seed_text}.",
+        "- Bars: mean across seeds; error bars: population std; blue = raw weights,",
+        "  orange = EMA weights; dashed black line = mean target-to-target floor.",
+        "- Raw weights are the primary short-run report; both are logged.",
         "- RBF MMD bandwidth is fixed from the seed's real-vs-real floor sample and reused",
         "  for every arm of that seed; values are not adaptive per generated sample.",
         "- Sources: `records.json` in this directory (git-ignored, regenerated from",
@@ -362,7 +364,6 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
     caption_path.write_text("\n".join(caption_lines), encoding="utf-8")
     print("\n".join(caption_lines))
     return png, csv_path, caption_path
-
 
 def main() -> int:
     """EN: entry point. CN: 入口。"""

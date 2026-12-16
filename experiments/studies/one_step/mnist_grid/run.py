@@ -10,9 +10,11 @@ EN: **Pixel-space drift/pMF grid on MNIST.**
 
     Identity pixels are used for every drift field; no CNN encoder. The pMF and drift time
     samplers are the paper defaults (`TimeSamplerConfig` logit-normal(-0.4, 1.0), sorted
-    independent draws, off-diagonal 0.25; the drift sampler adds the corner mass). The driver
-    supports running one or more arms at a time and merges them into `records.json`, so the
-    study can be staged (Drift first, then pMF, then intermediates and combinations).
+    independent draws, off-diagonal 0.25; the drift sampler adds the corner mass). Every drift
+    arm uses one 256-negative + 256-positive group and the explicit raw-pixel loss weighting
+    (`loss_weighting="raw"`), matching `DriftTrainer`'s batch/loss scale at the corner. The
+    driver supports running one or more arms at a time and merges them into `records.json`, so
+    the study can be staged (Drift first, then pMF, then intermediates and combinations).
 
 CN: **MNIST 像素空间 drift/pMF 网格。** 各臂定义同上；所有漂移场都使用恒等像素特征（无 CNN
     编码器）。pMF 与漂移时间采样器均使用论文默认值（`TimeSamplerConfig` logit-normal(-0.4, 1.0)、
@@ -67,8 +69,8 @@ DEPTH: int = 3
 TIME_FEATURES: int = 4
 EVAL_SAMPLES: int = 2_048
 DRIFT_BATCH: int = 256
-DRIFT_GROUP: int = 128
-DRIFT_POSITIVES: int = 128
+DRIFT_GROUP: int = 256
+DRIFT_POSITIVES: int = 256
 # EN: relative temperatures (fraction of median pairwise pixel distance); matches the
 # 8-Gaussians grid's 0.1 and 0.5 at median distance 2.83 after normalization.
 # CN: 相对温度（中位两两像素距离的比例）；在归一化后与 8-Gaussians 网格的中位距离 2.83 上取
@@ -258,14 +260,17 @@ def _save_records(out_dir: Path, existing: dict[str, dict[str, object]]) -> None
     payload = {
         "provenance": {
             "question": "pixel-space drift vs pMF vs intermediate drift losses on MNIST",
-            "method": "identity-pixel drift fields; shared 784x128x3 MLP; no feature encoder",
+            "method": (
+                "identity-pixel drift fields; shared 784x128x3 MLP; raw-unit uniform "
+                "drift loss; 256+256 single-group drift batch; no feature encoder"
+            ),
             "evaluation": (
-                "identity-pixel RBF MMD (fixed real-real bandwidth) and pixel FID "
-                "with target-to-target floors"
+                "identity-pixel RBF MMD (fixed real-real bandwidth), pixel FID, and "
+                "small-classifier feature FID/coverage/confidence with floors"
             ),
             "caveat": (
-                "three-seed screen (seeds 0-2); EMA and raw one-step samples; "
-                "metric 1 only; no classifier/class-coverage metrics yet"
+                "three-seed screen (seeds 0-2); raw and EMA weights/samples; "
+                "no human study and no independently labelled class-conditional evaluation"
             ),
         },
         "records": ordered,
@@ -397,6 +402,7 @@ def _run_arm(
                 r_zero_prob=0.1,
                 warmup_steps=0,
                 feature_kind="identity",
+                loss_weighting="raw",
             )
         config = MeanFlowTrainerConfig(
             batch_size=BATCH,

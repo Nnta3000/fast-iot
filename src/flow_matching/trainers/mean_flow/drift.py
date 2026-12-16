@@ -3,12 +3,16 @@
 EN: The flow map `F_theta(z, r, t)` defines a family of generators from `p_t` to `p_r`. This
 module scores that family with a kernel drifting field: positives are independent data/noise
 draws noised to `r`, negatives are the group's own flow-map outputs, and features are scaled by
-the median pairwise distance of the positives. One `(r, t)` is used per group because the field
-is a batch statistic. At `(0, 1)` the loss is ordinary drifting.
+the median pairwise distance of the positives (or a fixed `feature_scale`) for the kernel. One
+`(r, t)` is used per group because the field is a batch statistic. At `(0, 1)` the default
+`loss_weighting="raw"` loss is ordinary drifting in raw feature units; the
+`loss_weighting="normalized"` option keeps the old normalized-feature regression explicit.
 
 CN: 流映射 `F_theta(z,r,t)` 定义了从 `p_t` 到 `p_r` 的一族生成器。本模块用核漂移场评估这族生成器：
-正样本是独立的数据/噪声配对并按 `r` 加噪，负样本是组内自己的流映射输出，特征按正样本的中位两两
-距离缩放。场是批次统计量，因此每组使用一个 `(r,t)`。在 `(0,1)` 处就是普通 drifting。
+正样本是独立的数据/噪声配对并按 `r` 加噪，负样本是组内自己的流映射输出。核使用按正样本中位两两
+距离（或固定 `feature_scale`）归一化的特征。场是批次统计量，因此每组使用一个 `(r,t)`。在
+`(0,1)` 处，默认的 `loss_weighting="raw"` 损失就是原始特征单位中的普通 drifting；显式选项
+`loss_weighting="normalized"` 保留旧的归一化特征回归。
 """
 
 from __future__ import annotations
@@ -140,15 +144,22 @@ def two_time_drift_loss(
     times: DriftTimes,
     generator: torch.Generator | None = None,
 ) -> tuple[Float[Tensor, ""], DriftDiagnostics]:
-    """Compute the normalized two-time drift loss.
+    """Compute the two-time drift loss.
 
     EN: For each valid group, `y = F_theta(z_t, r, t)`, `pos = (1-r)x' + r epsilon'`, and
-    `s = median pairwise distance(pos)`. The loss is the drifting regression in features
-    `y/s` and `pos/s`. Positives and the field are stop-gradiented; the gradient flows only
-    through `y`. Groups with `t-r < min_gap` are skipped.
-    CN: 对每个有效组，`y=F_theta(z_t,r,t)`，`pos=(1-r)x'+r epsilon'`，`s` 为正样本的中位两两距离。
-    损失是在 `y/s` 与 `pos/s` 特征空间中的 drifting 回归。正样本与场均 stop-gradient，梯度只通过 `y`
-    回传；`t-r<min_gap` 的组跳过。
+    `s = median pairwise distance(pos)` unless `config.feature_scale` is fixed. The field is
+    evaluated on `y/s` and `pos/s` with the configured relative temperatures; with the default
+    `loss_weighting="raw"` the normalized drift is multiplied back by `s` and the regression
+    loss is computed in raw feature units, averaged uniformly over valid groups (equal pair
+    weight). With `loss_weighting="normalized"` the regression is in normalized units, which
+    explicitly weights raw errors by `1/s^2`. Positives and the field are stop-gradiented; the
+    gradient flows only through `y`. Groups with `t-r < min_gap` are skipped.
+    CN: 对每个有效组，`y=F_theta(z_t,r,t)`，`pos=(1-r)x'+r epsilon'`；若未固定
+    `config.feature_scale`，`s` 为正样本的中位两两距离。场在 `y/s` 与 `pos/s` 上用配置的相对
+    温度计算；默认 `loss_weighting="raw"` 会把归一化漂移乘回 `s`，并在原始特征单位中对有效组
+    等权平均（每个配对权重相同）。`loss_weighting="normalized"` 在归一化单位中回归，等价于显式
+    按 `1/s^2` 加权原始误差。正样本与场均 stop-gradient，梯度只通过 `y` 回传；`t-r<min_gap`
+    的组跳过。
     """
     if x.ndim != 3 or epsilon.ndim != 3:
         raise ValueError(
@@ -195,7 +206,15 @@ def two_time_drift_loss(
     y = y_flat.view(groups, group_size, -1)
 
     positive = (1.0 - view_r) * positive_x + view_r * positive_epsilon
-    scale = median_pairwise_scale(positive)
+    if config.feature_scale is None:
+        scale = median_pairwise_scale(positive)
+    else:
+        scale = torch.full(
+            (groups,),
+            float(config.feature_scale),
+            device=positive.device,
+            dtype=positive.dtype,
+        )
     scale_safe = scale.clamp_min(1.0e-8)
     y_normalized = y / scale_safe[:, None, None]
     positive_normalized = positive / scale_safe[:, None, None]
@@ -218,22 +237,30 @@ def two_time_drift_loss(
     losses: list[Tensor] = []
     norms: list[Tensor] = []
     for index in valid_indices:
-        current = y_normalized[index]
+        current_normalized = y_normalized[index]
         positive_group = positive_normalized[index]
         with torch.no_grad():
-            drift = field(
-                current.detach(),
+            drift_normalized = field(
+                current_normalized.detach(),
                 positive_group,
-                current.detach(),
+                current_normalized.detach(),
                 generator=generator,
             )
-        if drift.shape != current.shape:
+        if drift_normalized.shape != current_normalized.shape:
             raise RuntimeError(
-                f"drift field returned {tuple(drift.shape)}, expected {tuple(current.shape)}"
+                "drift field returned "
+                f"{tuple(drift_normalized.shape)}, expected {tuple(current_normalized.shape)}"
             )
-        target = (current.detach() + drift).detach()
-        losses.append((current - target).square().mean())
-        norms.append(drift.square().mean().sqrt())
+        drift_raw = drift_normalized * scale_safe[index]
+        if config.loss_weighting == "raw":
+            current = y[index]
+            target = (current.detach() + drift_raw).detach()
+            losses.append((current - target).square().mean())
+        else:
+            current = current_normalized
+            target = (current.detach() + drift_normalized).detach()
+            losses.append((current - target).square().mean())
+        norms.append(drift_raw.square().mean().sqrt())
 
     valid_mask = valid
     diagnostics = DriftDiagnostics(
