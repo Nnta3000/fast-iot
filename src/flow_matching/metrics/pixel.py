@@ -12,9 +12,11 @@ CN: `PixelFID` 是在原始像素向量上拟合高斯的 Fréchet 距离，`RBF
 
 from __future__ import annotations
 
+import warnings
 from dataclasses import dataclass, field
 import numpy as np
 from jaxtyping import Float
+from scipy.linalg import LinAlgWarning
 from scipy.spatial.distance import cdist, pdist
 
 from ._common import as_sample_pair
@@ -143,7 +145,11 @@ class PixelFID:
         )
         first_stats = _gaussian_stats(first)
         second_stats = _gaussian_stats(second)
-        return frechet_distance(first_stats, second_stats)
+        with warnings.catch_warnings():
+            # EN: near-singular pixel covariances still yield a finite principal square root.
+            # CN: 近奇异的像素协方差仍会给出有限的主平方根；这里只抑制 SciPy 的数值告警。
+            warnings.simplefilter("ignore", category=LinAlgWarning)
+            return frechet_distance(first_stats, second_stats)
 
 
 def _gaussian_stats(samples: Float[np.ndarray, "n d"]) -> FeatureStatistics:

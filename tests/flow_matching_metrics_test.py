@@ -297,3 +297,20 @@ def test_pixel_metrics_reject_mismatched_dimensions() -> None:
         RBFMMD(max_samples=8)(np.zeros((4, 2)), np.zeros((4, 3)))
     with pytest.raises(ValueError, match="dimensions"):
         PixelFID(max_samples=8)(np.zeros((4, 2)), np.zeros((4, 3)))
+
+
+def test_pixel_mmd_fixed_bandwidth_is_symmetric_and_independent_of_spread() -> None:
+    """EN: supplied kernel bandwidth fixes the scale across generated distributions.
+    CN: 显式给定的核带宽在不同生成分布间保持固定的尺度。"""
+    reference = _gaussian(64, seed=0, dim=8)
+    tight = reference * 0.1
+    wide = reference * 2.0
+    fixed = RBFMMD(bandwidth=1.5, max_samples=64, seed=3)
+    tight_value = fixed(tight, reference)
+    wide_value = fixed(wide, reference)
+    assert tight_value != pytest.approx(wide_value)
+    assert tight_value == pytest.approx(fixed(reference, tight))
+    adaptive = RBFMMD(max_samples=64, seed=3)
+    assert adaptive(tight, reference) != pytest.approx(tight_value)
+    with pytest.raises(ValueError, match="bandwidth"):
+        RBFMMD(bandwidth=0.0)
