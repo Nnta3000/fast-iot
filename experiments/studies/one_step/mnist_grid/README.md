@@ -59,13 +59,18 @@ PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.run
     --steps 5000 --lr 1e-3 --seed 0 --device cuda --eval-samples 2048
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.analyse
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.plot_results
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.rescore_classifier --device cuda
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.plot_classifier_rescore
 ```
 
 Repeat the first command for seeds 1 and 2 with the same arguments (the driver merges records
 by arm, seed and learning rate). Outputs are under
 `experiments/out/one_step/mnist_grid/` (git-ignored): `records.json`, per-arm/per-seed
 `samples_{arm}__seed{seed}__lr{lr}.npz`, `run.log`, `mnist_samples_grid.png`/`.csv`/
-`_caption.md`, `mnist_metrics.png`/`.csv`/`_caption.md`.
+`_caption.md`, `mnist_metrics.png`/`.csv`/`_caption.md`, `mnist_classifier.pt`,
+`classifier_rescore.json`/`.csv`, `mnist_classifier_metrics.png`/`.csv`/`_caption.md`, and
+`weights/weights_{arm}__seed{seed}__lr{lr}.pt` (raw + EMA state dicts saved by runs after
+this change).
 
 ## Results
 
@@ -125,6 +130,90 @@ floors are in `mnist_metrics.png`. The CSV and caption accompany each figure.
    are nearly inert at this weighting. A drift-weight or loss-scale calibration for image
    pixels was not run, so this is a hypothesis for the next grid.
 
+## Classifier re-scoring
+
+Because raw-pixel MMD/FID can reward blurry samples that are near the pixel mean and do not
+measure whether a sharp sample is the right digit, the existing saved sample arrays were
+re-scored with a small MNIST classifier. The generative models were **not retrained**; both
+the `ema` and `raw` sample arrays in every `samples_*.npz` were scored for every arm/seed.
+
+### Classifier and metric definitions
+
+| item | setting |
+| --- | --- |
+| classifier | two 3×3 conv layers (16/32 channels, ReLU, max-pool) → 64-d ReLU penultimate layer → 10-way linear head; ~106k parameters |
+| training | MNIST train (60 000), 10 epochs, Adam `1e-3`, batch 256, seed 0; deterministic cuDNN flags; no augmentation/dropout |
+| held-out accuracy | **0.9879** on the MNIST test split (10 000 images) |
+| checkpoint | `experiments/out/one_step/mnist_grid/mnist_classifier.pt` |
+| feature Fréchet | Fréchet distance between Gaussians fitted to the 64-d penultimate ReLU features; 2 048 generated samples vs the seed's 2 048 eval target images |
+| feature-FID floor | real-vs-real feature FID on the same disjoint 2 048-image train draws per seed (`3.39`, `6.57`, `4.42` for seeds 0/1/2; mean `4.79`) |
+| class coverage | fraction of the 10 MNIST classes that appear at least once as the classifier top-1 prediction among 2 048 generated samples |
+| coverage ≥ 5 % | fraction of classes receiving at least 5% of the top-1 predictions (less coarse than support coverage) |
+| mean confidence | mean maximum softmax probability over the 2 048 generated samples |
+| real references | target eval mean confidence `0.9909`, `0.9908`, `0.9888`; floor coverage `1.00` on all seeds |
+
+Predicted class histograms and normalized predicted-class entropy are stored per row in
+`classifier_rescore.json` and `classifier_rescore.csv`.
+
+### Results (3 seeds, mean ± population std)
+
+`raw` and `EMA` are the two sample arrays saved by the original run (`raw` model weights vs
+EMA model weights). Every arm is scored for both.
+
+| arm | weighting | feature Fréchet ↓ | class coverage | coverage ≥ 5 % | mean confidence |
+| --- | --- | ---: | ---: | ---: | ---: |
+| Drift | raw | 630.0 ± 39.2 | 1.00 ± 0.00 | 0.73 ± 0.09 | 0.7996 ± 0.0094 |
+| Drift | EMA | 839.9 ± 63.4 | 1.00 ± 0.00 | 0.63 ± 0.09 | 0.7592 ± 0.0164 |
+| pMF | raw | 677.9 ± 36.0 | 1.00 ± 0.00 | 0.70 ± 0.08 | 0.6767 ± 0.0162 |
+| pMF | EMA | 711.6 ± 38.7 | 1.00 ± 0.00 | 0.67 ± 0.09 | 0.6739 ± 0.0164 |
+| MeanFlowDrift | raw | 1256.8 ± 22.0 | 0.57 ± 0.05 | 0.20 ± 0.00 | 0.7167 ± 0.0093 |
+| MeanFlowDrift | EMA | 1372.7 ± 12.5 | 0.50 ± 0.08 | 0.20 ± 0.00 | 0.6982 ± 0.0087 |
+| IntermediateDrift | raw | 1579.0 ± 54.4 | 0.27 ± 0.05 | 0.17 ± 0.05 | 0.6685 ± 0.0735 |
+| IntermediateDrift | EMA | 1618.9 ± 29.8 | 0.23 ± 0.05 | 0.17 ± 0.05 | 0.6241 ± 0.0435 |
+| IntermediateMultiDrift | raw | 653.1 ± 19.4 | 1.00 ± 0.00 | 0.67 ± 0.09 | **0.8001 ± 0.0053** |
+| IntermediateMultiDrift | EMA | 729.8 ± 6.2 | 1.00 ± 0.00 | 0.60 ± 0.08 | **0.7862 ± 0.0047** |
+| pMF+Drift | raw | 661.3 ± 38.8 | 1.00 ± 0.00 | 0.77 ± 0.05 | 0.6839 ± 0.0198 |
+| pMF+Drift | EMA | 696.3 ± 37.3 | 1.00 ± 0.00 | 0.70 ± 0.08 | 0.6826 ± 0.0197 |
+| pMF+IntermediateDrift | raw | 674.1 ± 38.0 | 1.00 ± 0.00 | 0.70 ± 0.08 | 0.6778 ± 0.0170 |
+| pMF+IntermediateDrift | EMA | 709.0 ± 39.5 | 1.00 ± 0.00 | 0.67 ± 0.09 | 0.6754 ± 0.0171 |
+| pMF+IntermediateMultiDrift | raw | 673.8 ± 38.0 | 1.00 ± 0.00 | 0.70 ± 0.08 | 0.6780 ± 0.0170 |
+| pMF+IntermediateMultiDrift | EMA | 708.8 ± 39.4 | 1.00 ± 0.00 | 0.67 ± 0.09 | 0.6756 ± 0.0171 |
+
+Figure: `mnist_classifier_metrics.png` (three panels, raw vs EMA, seed mean ± std, floors and
+real target confidence). CSV/caption accompany it.
+
+### Classifier reading
+
+1. **Mean confidence supports the visual read of the intermediate drift arm.**
+   `IntermediateMultiDrift` has the highest mean confidence for both raw weights
+   (`0.8001`) and EMA weights (`0.7862`), essentially tied with raw `Drift` (`0.7996`) and
+   well above `pMF` (`0.6767` raw / `0.6739` EMA) and the hybrids (`~0.68`). The crisp pMF
+   samples are classified with low confidence, consistent with being wrong/smeared digits.
+2. **Class coverage separates the collapsed arms, not the good arms.** `Drift`, `pMF`,
+   `IntermediateMultiDrift` and all hybrids cover all 10 classes (`coverage = 1.00`);
+   `MeanFlowDrift` covers only `0.57` raw / `0.50` EMA and `IntermediateDrift` only
+   `0.27` / `0.23`, matching their visual collapse. The 5%-share coverage is lower
+   (`0.60`–`0.77` for good arms) because predictions are skewed toward a few classes
+   (mostly 0/1 for `Drift` and `IntermediateMultiDrift`, class 8 elevated for pMF).
+3. **Feature Fréchet separates collapse but gives a mixed ranking among the good arms.**
+   Collapsed arms are far worse (`1257`–`1619`), while good arms cluster at `630`–`840`
+   (floor `4.79`). On raw weights `Drift` (`630.0`) and `IntermediateMultiDrift`
+   (`653.1`) beat `pMF` (`677.9`), but on EMA weights pMF (`711.6`) is slightly lower than
+   `IntermediateMultiDrift` (`729.8`) and `Drift` (`839.9`). Values remain ~100× above the
+   real-vs-real floor for every arm: all generators are still far from real MNIST in
+   classifier-feature space.
+4. **Raw vs EMA ordering differs by arm.** Raw weights are consistently better than EMA
+   for `Drift` (confidence `0.800` vs `0.759`, feature FID `630` vs `840`), matching the
+   raw-pixel MMD/FID result; `IntermediateMultiDrift` raw is also slightly better than its
+   EMA (`0.800` vs `0.786`, `653` vs `730`). For `pMF` and hybrids, raw and EMA are nearly
+   the same. The training driver now saves both raw and EMA state dicts per arm/seed for
+   future runs; the original run did not persist them, so only its saved raw/EMA sample
+   arrays can be re-scored here without retraining.
+5. **Coverage alone is not enough.** A generator can cover all 10 classes while assigning
+   most samples to a few classes with low confidence; report coverage together with
+   confidence/entropy and feature Fréchet, and treat the classifier as a small uncalibrated
+   network, not a substitute for a held-out human/classifier study.
+
 ## Caveats
 
 - Three seeds and 5 000 steps; no error bars beyond seed mean±std, no significance tests.
@@ -135,10 +224,16 @@ floors are in `mnist_metrics.png`. The CSV and caption accompany each figure.
   temperature were not re-tuned after the pilot/first collapse diagnosis.
 - Drift weight is fixed at 1 with no warmup or gradient clipping; image-pixel loss scaling
   was not tuned, so the hybrid drift contribution is weak (see Reading 5).
-- No classifier accuracy, class-coverage or sample-quality human study; metric 1
-  (pixel-space MMD/FID) only. The sample grid is seed 0 and qualitative.
+- No human sample-quality study and no independently labelled class-conditional evaluation
+  beyond the small trained classifier; the sample grid is seed 0 and qualitative.
 - MMD bandwidth is fixed per seed from the real-vs-real floor sample; different seeds
   therefore use slightly different bandwidths (they share the same construction, not a single
   pooled constant). The metric figure plots per-seed values and mean bars.
-- Model checkpoints were not saved; the durable artefacts are the code and the recorded
-  per-seed metrics/samples under the git-ignored output directory.
+- Model weight checkpoints from the original grid run were not saved, so the classifier
+  re-score uses the saved raw and EMA sample arrays for every arm/seed (both are stored in
+  `samples_*.npz`). `run.py` now saves raw and EMA state dicts per arm/seed for future runs,
+  but producing those weights for this grid would require retraining.
+- The re-scoring classifier is a small uncalibrated CNN (98.79% test accuracy) trained
+  without augmentation; its penultimate features are 64-d ReLU activations. Feature-Fréchet
+  numbers are not comparable across different classifiers and remain far above the
+  real-vs-real floor for every generated arm.

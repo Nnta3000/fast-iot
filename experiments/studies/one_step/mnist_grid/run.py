@@ -443,6 +443,27 @@ def _run_arm(
     if device.type == "cuda":
         torch.cuda.empty_cache()
     tag = f"{arm.name.replace('+', '_')}__seed{seed}__lr{lr:g}"
+    weights_dir = out_dir / "weights"
+    weights_dir.mkdir(parents=True, exist_ok=True)
+    weights_path = weights_dir / f"weights_{tag}.pt"
+    torch.save(
+        {
+            "raw": {
+                key: value.detach().cpu()
+                for key, value in trainer.model.state_dict().items()
+            },
+            "ema": {
+                key: value.detach().cpu()
+                for key, value in trainer.ema.model.state_dict().items()
+            },
+            "arm": arm.name,
+            "seed": seed,
+            "lr": lr,
+            "trainer_config": asdict(trainer_config),
+        },
+        weights_path,
+    )
+    log.line(f"saved raw+EMA weights {weights_path}")
     np.savez(
         out_dir / f"samples_{tag}.npz",
         target=target.astype(np.float32),
@@ -477,6 +498,7 @@ def _run_arm(
             "median_pixel_scale": float(median_scale),
             "pmf_weight": arm.pmf_weight,
             "drift_mode": arm.drift_mode,
+            "weights_file": str(weights_path.relative_to(out_dir)),
         },
     )
 
