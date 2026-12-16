@@ -28,6 +28,7 @@ OUT: Path = Path("experiments/out/one_step/eight_gaussians_grid")
 FIGURE: str = "eight_gaussians_grid"
 ARMS: tuple[str, ...] = (
     "Drift",
+    "MeanFlowDrift",
     "IntermediateDrift",
     "IntermediateMultiDrift",
     "pMF",
@@ -73,13 +74,13 @@ def main() -> int:
         )
     )
     limit = float(np.ceil(limit * 10.0) / 10.0)
-    fig, axes = plt.subplots(2, 4, figsize=(12.8, 6.8), squeeze=False)
+    fig, axes = plt.subplots(3, 3, figsize=(9.8, 9.8), squeeze=False)
     panels: list[tuple[str, np.ndarray | None]] = [
         ("target p", None),
         *[(arm, points) for arm, points in zip(ARMS, generated, strict=True)],
     ]
     for index, (title, points) in enumerate(panels):
-        ax = axes[index // 4, index % 4]
+        ax = axes[index // 3, index % 3]
         ax.scatter(
             target[:, 0],
             target[:, 1],
@@ -116,7 +117,7 @@ def main() -> int:
         ax.set_yticks((-2.0, 0.0, 2.0))
         ax.tick_params(labelsize=6.5)
         ax.set_xlabel("$x_1$", fontsize=7)
-        if index % 4 == 0:
+        if index % 3 == 0:
             ax.set_ylabel("$x_2$", fontsize=7)
     handles = [
         Line2D([], [], linestyle="none", marker="x", color=COLOR_TARGET, label="target p"),
@@ -134,7 +135,8 @@ def main() -> int:
         0.02,
         0.95,
         "One seed, 5 000 steps, 128x3 SiLU MLP, batch 256, Adam 1e-3; "
-        "pure arms pmf_weight=0, hybrids pmf_weight=1; drift weight 1 everywhere.",
+        "pure arms pmf_weight=0, hybrids pmf_weight=1; drift weight 1 everywhere; "
+        "MeanFlowDrift is the pure corner loss on MeanFlowMLP.",
         ha="left",
         fontsize=8.0,
         color="#666666",
@@ -193,7 +195,7 @@ def main() -> int:
                 "",
                 "- Axes: `x_1`, `x_2`; no units.",
                 "- Instance: `eight_gaussians` (native 2-D toy).",
-                "- Arms: Drift, IntermediateDrift, IntermediateMultiDrift, pMF,",
+                "- Arms: Drift, MeanFlowDrift, IntermediateDrift, IntermediateMultiDrift, pMF,",
                 "  pMF+Drift, pMF+IntermediateDrift, pMF+IntermediateMultiDrift.",
                 "- Config: 128x3 SiLU MLP, batch 256, 5 000 steps, Adam 1e-3, one seed;",
                 "  pure arms pmf_weight=0, hybrids pmf_weight=1; drift weight 1; no warmup/clip.",

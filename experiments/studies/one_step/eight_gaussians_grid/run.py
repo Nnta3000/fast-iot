@@ -5,7 +5,8 @@ their combinations.**
     One seed, 5 000 steps, 128x3 SiLU MLP, batch 256, Adam 1e-3, one shared drift field and
     drift sampler. The arms differ only in which loss terms are active and in the drift pair
     mode:
-    - pure: Drift, IntermediateDrift, IntermediateMultiDrift;
+    - pure: Drift (canonical), MeanFlowDrift (the same MeanFlowMLP at (0,1)),
+      IntermediateDrift, IntermediateMultiDrift;
     - pMF only: pMF;
     - hybrids: pMF+Drift (corner), pMF+IntermediateDrift, pMF+IntermediateMultiDrift.
 
@@ -15,7 +16,8 @@ their combinations.**
 CN: **8-Gaussians 完整网格：drift、IntermediateDrift、IntermediateMultiDrift、pMF 及其组合。**
     单种子、5 000 步、128x3 SiLU MLP、batch 256、Adam 1e-3，共用漂移场和漂移采样器。各臂只改变
     启用的损失项和漂移配对模式：
-    - 纯损失：Drift、IntermediateDrift、IntermediateMultiDrift；
+    - 纯损失：Drift（规范实现）、MeanFlowDrift（同 MeanFlowMLP 在 (0,1)）、IntermediateDrift、
+      IntermediateMultiDrift；
     - 仅 pMF：pMF；
     - 混合：pMF+Drift（corner）、pMF+IntermediateDrift、pMF+IntermediateMultiDrift。
     纯臂 `pmf_weight=0`、漂移权重 1；混合臂 `pmf_weight=1`、漂移权重 1。所有臂 warmup=0、
@@ -83,6 +85,7 @@ class ArmSpec:
 
 ARMS: tuple[ArmSpec, ...] = (
     ArmSpec("Drift", "drift", 0.0, None),
+    ArmSpec("MeanFlowDrift", "mean_flow", 0.0, "corner"),
     ArmSpec("IntermediateDrift", "mean_flow", 0.0, "IntermediateDrift"),
     ArmSpec("IntermediateMultiDrift", "mean_flow", 0.0, "IntermediateMultiDrift"),
     ArmSpec("pMF", "mean_flow", 1.0, None),

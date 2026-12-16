@@ -10,7 +10,7 @@ One seed, 5 000 steps, 2-D toy. Not an image-scale claim.
 | item | setting |
 | --- | --- |
 | target | `eight_gaussians`, 4 096 train / 4 096 eval, seed 0 |
-| arms | `Drift`, `IntermediateDrift`, `IntermediateMultiDrift`, `pMF`, `pMF+Drift`, `pMF+IntermediateDrift`, `pMF+IntermediateMultiDrift` |
+| arms | `Drift`, `MeanFlowDrift`, `IntermediateDrift`, `IntermediateMultiDrift`, `pMF`, `pMF+Drift`, `pMF+IntermediateDrift`, `pMF+IntermediateMultiDrift` |
 | model | 128-wide, 3-hidden-layer SiLU MLP, `time_features=4`; `GeneratorMLP` for Drift, x-prediction `MeanFlowMLP` otherwise |
 | batch / steps | 256 / 5 000 |
 | optimizer | Adam `1e-3`, EMA 0.999; no gradient clipping; no warmup |
@@ -21,9 +21,12 @@ One seed, 5 000 steps, 2-D toy. Not an image-scale claim.
 | `Drift` baseline | canonical `DriftTrainer`, `n_pos=256`, same field |
 | metrics | energy distance and sliced W2 with target-to-target floors; EMA and raw samples |
 
-`pMF+Drift` uses the ordinary drifting-paper loss at \((0,1)\); the other two hybrids use the
-two-time loss with the corresponding pair mode. All arms share the optimizer, budget, target,
-model width/depth and drift field/sampler.
+`Drift` is the canonical time-free `DriftTrainer`; `MeanFlowDrift` is the pure corner loss on
+the same `MeanFlowMLP` used by every other arm. `pMF+Drift` uses the ordinary drifting-paper
+loss at \((0,1)\); the other two hybrids use the two-time loss with the corresponding pair
+mode. All `MeanFlowMLP` arms share the optimizer, budget, target, model width/depth and drift
+field/sampler; `MeanFlowDrift`, `IntermediateDrift` and `IntermediateMultiDrift` therefore
+isolate the drift pair mode.
 
 ## Run
 
@@ -43,6 +46,7 @@ hybrids `pmf_weight=1`; drift weight 1 everywhere.
 | arm | energy EMA | energy raw | energy floor | sliced W2 EMA | W2 floor | pMF window | drift window | final loss |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
 | Drift | **0.00528** | **0.00711** | 0.00120 | 0.14334 | 0.09619 | 0 | 0.00178 | 0.00369 |
+| MeanFlowDrift | 0.00655 | 0.00637 | 0.00120 | **0.12963** | 0.09619 | 0 | 0.00106 | 0.00117 |
 | IntermediateDrift | 0.01021 | 0.01042 | 0.00120 | 0.15818 | 0.09619 | 0 | 0.00083 | 0.00053 |
 | IntermediateMultiDrift | 0.01411 | 0.01458 | 0.00120 | 0.15779 | 0.09619 | 0 | 0.00133 | 0.00138 |
 | pMF | 0.38887 | 0.39312 | 0.00120 | 0.68218 | 0.09619 | 2.9796 | 0 | 2.92011 |
@@ -55,17 +59,21 @@ Reference: the earlier pMF-only run at Adam `1e-4` on the same target
 
 ## Reading
 
-1. **Pure drift losses beat their pMF hybrids at the same parameters.** Drift `0.00528` vs
-   pMF+Drift `0.01257`; IntermediateDrift `0.01021` vs pMF+IntermediateDrift `0.02213`;
+1. **Pure drift losses beat their pMF hybrids at the same parameters.** MeanFlowDrift `0.00655`
+   vs pMF+Drift `0.01257`; IntermediateDrift `0.01021` vs pMF+IntermediateDrift `0.02213`;
    IntermediateMultiDrift `0.01411` vs pMF+IntermediateMultiDrift `0.03532`. Adding pMF does not
    help on this configuration.
-2. **The pure ranking is Drift < IntermediateDrift < IntermediateMultiDrift on energy.**
-   Sliced W2 puts the two intermediate arms nearly tied, both above Drift.
-3. **pMF alone is poor at `1e-3`.** Energy `0.38887` is much worse than the old `1e-4` pMF result
+2. **The same-network pure ranking is MeanFlowDrift < IntermediateDrift < IntermediateMultiDrift
+   on energy.** Sliced W2 puts MeanFlowDrift ahead (`0.12963` vs `0.15818` and `0.15779`).
+3. **Canonical Drift vs MeanFlowDrift:** canonical Drift has slightly lower energy (`0.00528`
+   vs `0.00655`), while MeanFlowDrift has lower sliced W2 (`0.12963` vs `0.14334`). This is not a
+   pure architecture-only comparison because the canonical `DriftTrainer` still uses its
+   single-batch, unscaled field estimator.
+4. **pMF alone is poor at `1e-3`.** Energy `0.38887` is much worse than the old `1e-4` pMF result
    (`0.08602`); the pMF loss is not stable/underfit at the pure-drift learning rate.
-4. **Hybrids still dramatically improve pMF alone**, but most of the benefit comes from the drift
+5. **Hybrids still dramatically improve pMF alone**, but most of the benefit comes from the drift
    term rather than from pMF.
-5. **Visual:** Drift has the cleanest eight modes; the intermediate arms connect them with a
+6. **Visual:** Drift has the cleanest eight modes; the intermediate arms connect them with a
    ring-like band; pMF alone is a broad blob; hybrids are diffuse versions of their pure drift
    counterparts.
 
