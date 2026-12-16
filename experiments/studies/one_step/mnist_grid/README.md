@@ -7,7 +7,8 @@ pMF+drift hybrids compare on MNIST under pixel-space metrics plus a small MNIST 
 This is a three-seed screen on a small MLP with identity pixels. It is not an image-scale
 claim. Raw weights are the primary short-run report; EMA weights are also logged and plotted.
 The pre-fix grid is archived under `experiments/out/one_step/mnist_grid_v1_damped/` and its
-numbers are superseded.
+numbers are superseded. A 20k-step, 3-seed follow-up on four arms follows the 5k sections
+below; it resolves which claims persisted (parity yes; the 5k MultiDrift ranking no).
 
 ## Protocol
 
@@ -83,6 +84,10 @@ PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.plo
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.rescore_classifier --device cuda
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.plot_classifier_rescore
 ```
+
+The 20k follow-up uses the same driver with `--arms Drift MeanFlowDrift IntermediateMultiDrift
+pMF+Drift --steps 20000 --out experiments/out/one_step/mnist_grid_20k`; the analysis, plotting
+and rescoring scripts accept `--out experiments/out/one_step/mnist_grid_20k`.
 
 Repeat the first command for seeds 1 and 2 (the driver merges records by arm, seed and learning
 rate). Outputs under `experiments/out/one_step/mnist_grid/` (git-ignored): `records.json`, 24
@@ -180,10 +185,76 @@ keys `raw`, `ema`, `arm`, `seed`, `lr`, `trainer_config`), in addition to the ra
 arrays and both raw/EMA metric rows. Raw weights are the primary short-run report; EMA is kept
 for comparison.
 
+## 20k-step follow-up (3 seeds, 4 arms)
+
+**Question.** Which of the two actionable claims survive a 4× longer budget? The claims are
+(1) `MeanFlowDrift` and `Drift` are the same corner-drift loss and should agree, and
+(2) the 5k ranking (`IntermediateMultiDrift` strongest pure arm; `pMF+Drift` best overall)
+persists.
+
+**Protocol.** Same target, models, optimizer (`Adam 1e-3`), raw-pixel uniform drift loss,
+single 256+256 drift group, time samplers, metrics and classifier checkpoint as above; only
+`--steps` changes to **20 000** and the arms are the four relevant ones:
+`Drift`, `MeanFlowDrift`, `IntermediateMultiDrift`, `pMF+Drift`; seeds 0, 1, 2. Raw and EMA
+weights are saved under `experiments/out/one_step/mnist_grid_20k/weights/` (12 files), and
+both raw/EMA sample arrays are logged. Outputs: `experiments/out/one_step/mnist_grid_20k/`
+(`records.json`, `samples_*.npz`, `mnist_metrics.png`, `mnist_samples_grid.png`,
+`classifier_rescore.json`/`.csv`, `mnist_classifier_metrics.png` and captions/CSVs).
+
+**Pixel-space results (3 seeds, mean ± std).**
+
+| arm | RBF MMD raw ↓ | pixel FID raw ↓ | RBF MMD EMA | pixel FID EMA |
+| --- | ---: | ---: | ---: | ---: |
+| Drift | **0.00223 ± 0.00032** | 30.23 ± 0.20 | **0.00214 ± 0.00010** | 30.06 ± 0.43 |
+| MeanFlowDrift | 0.00272 ± 0.00040 | 30.55 ± 0.54 | 0.00223 ± 0.00039 | 29.92 ± 0.53 |
+| IntermediateMultiDrift | 0.00370 ± 0.00027 | 36.73 ± 0.30 | 0.00318 ± 0.00006 | 35.39 ± 0.18 |
+| pMF+Drift | 0.00352 ± 0.00041 | **26.21 ± 0.45** | 0.00257 ± 0.00013 | **25.70 ± 0.24** |
+
+Floors: MMD `0.00041`, pixel FID `5.83`.
+
+**Classifier re-scoring (raw weights, 3 seeds, mean ± std; same 98.79% classifier).**
+
+| arm | feature Fréchet raw ↓ | class coverage | coverage ≥ 5 % | mean confidence |
+| --- | ---: | ---: | ---: | ---: |
+| Drift | **110.5 ± 7.6** | 1.00 ± 0.00 | 0.97 ± 0.05 | 0.8995 ± 0.0029 |
+| MeanFlowDrift | 114.3 ± 8.8 | 1.00 ± 0.00 | 0.93 ± 0.05 | **0.9001 ± 0.0022** |
+| IntermediateMultiDrift | 160.4 ± 3.4 | 1.00 ± 0.00 | 0.90 ± 0.00 | 0.8840 ± 0.0062 |
+| pMF+Drift | 186.1 ± 9.0 | 1.00 ± 0.00 | 0.97 ± 0.05 | 0.8336 ± 0.0003 |
+
+Feature-Fréchet floor `4.79`; real target confidence `~0.991`, coverage `1.00`. EMA values are
+nearly the same at 20k: feature Fréchet `110.6 / 116.5 / 163.6 / 187.9` and confidence
+`0.9049 / 0.9037 / 0.8860 / 0.8355` for Drift / MeanFlowDrift / IntermediateMultiDrift /
+pMF+Drift (all coverage `1.00`); EMA no longer hurts Drift at this longer budget.
+
+### What persisted
+
+1. **Claim 1 — `MeanFlowDrift` and `Drift` agree: confirmed and persists.** Pixel FID is
+   `30.55` vs `30.23` raw (`29.92` vs `30.06` EMA); classifier feature Fréchet is `114.3` vs
+   `110.5` raw (`116.5` vs `110.6` EMA); confidence is `0.9001` vs `0.8995`; both coverage
+   `1.00`. The old `172` vs `108` gap is gone at both 5k and 20k; only raw pixel MMD shows a
+   small residual (`0.00272` vs `0.00223`, within the overlapping seed spread).
+2. **Claim 2 — the 5k ranking does not persist.** `IntermediateMultiDrift` is now clearly
+   worse than `Drift`/`MeanFlowDrift` on pixel MMD (`0.00318` vs `0.00214` EMA), pixel FID
+   (`35.39` vs `29.92–30.06` EMA), classifier feature Fréchet (`160.4` vs `110.5–114.3` raw)
+   and confidence (`0.8840` vs `0.90`). Its 5k advantage over corner drift was a short-budget
+   effect and should not be acted on as a general claim.
+3. **`pMF+Drift` keeps the best pixel FID, but not the best overall ranking.** Its pixel FID
+   advantage persists (`25.70` EMA / `26.21` raw vs ~30 for corner drift), but at 20k it has
+   worse pixel MMD than corner drift (`0.00257` vs `0.00214` EMA) and worse classifier feature
+   Fréchet (`186.1` vs `110.5` raw) and confidence (`0.8336` vs `0.90`). The metric ranking is
+   therefore genuinely mixed: pixel FID favors `pMF+Drift`; pixel MMD, classifier-feature FID
+   and confidence favor `Drift`/`MeanFlowDrift`.
+4. **Actionable takeaway.** The robust, actionable result is the loss-scale/parity fix:
+   use `Drift` or `MeanFlowDrift` (corner drift on the shared two-time network) as the
+   strongest pure arm at longer budgets. Do not claim `IntermediateMultiDrift` beats corner
+   drift; its earlier 5k edge did not survive. `pMF+Drift` remains a candidate if pixel FID is
+   the target, with the caveat that classifier semantic metrics are worse. The suggested
+   higher-`t` weighting for intermediate drift was not changed here and remains an open test.
+
 ## Caveats
 
-- Three seeds, 5 000 steps, one small 128×3 MLP architecture, identity pixels only; no frozen
-  CNN feature encoder (deferred by design).
+- Three seeds, 128×3 MLP architecture, identity pixels only; no frozen CNN feature encoder
+  (deferred by design). The main grid is 5 000 steps and the four-arm follow-up is 20 000 steps.
 - `IntermediateDrift` (clean-target `r=0` for all `t`) is still weak/collapsed under this setup;
   only `IntermediateMultiDrift` recovers good coverage/confidence.
 - The two-time drift kernel normalizes features by each group's positive median (~`20.4`) while

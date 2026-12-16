@@ -12,6 +12,7 @@ CN: **跨 seed 汇总 MNIST 网格记录。** 读取研究输出目录中的 `re
 
 from __future__ import annotations
 
+import argparse
 import json
 from dataclasses import dataclass
 from pathlib import Path
@@ -88,9 +89,12 @@ def _load(path: Path) -> list[Row]:
     return result
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """EN: entry point. CN: 入口。"""
-    path = OUT / "records.json"
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args(argv)
+    path = args.out / "records.json"
     if not path.is_file():
         raise SystemExit(f"missing {path}; run the grid first")
     rows = _load(path)

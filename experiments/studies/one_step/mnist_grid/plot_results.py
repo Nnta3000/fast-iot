@@ -17,6 +17,7 @@ CN: **绘制 MNIST 网格的样本图与像素指标摘要。** 读取研究输�
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from dataclasses import dataclass
@@ -52,6 +53,7 @@ class SeedRecord:
     arm: str
     seed: int
     lr: float
+    steps: int
     mmd_ema: float
     mmd_raw: float
     mmd_floor: float
@@ -66,6 +68,14 @@ def _number(value: object, *, name: str) -> float:
     if isinstance(value, bool) or not isinstance(value, (int, float)):
         raise TypeError(f"{name} must be a number, got {type(value).__name__}")
     return float(value)
+
+
+def _steps_text(records: list[SeedRecord]) -> str:
+    """EN: format the recorded step count for figure text. CN: 将记录的步数格式化为图注文本。"""
+    steps = sorted({record.steps for record in records})
+    if len(steps) == 1:
+        return f"{steps[0]:,}".replace(",", " ")
+    return "/".join(f"{value:,}".replace(",", " ") for value in steps)
 
 
 def _load_records() -> list[SeedRecord]:
@@ -96,11 +106,15 @@ def _load_records() -> list[SeedRecord]:
         if not isinstance(metrics, dict):
             raise TypeError(f"{path} record {arm!r} lacks a metrics object")
         lr = _number(config.get("lr"), name=f"{arm}.lr")
+        raw_steps = config.get("steps")
+        if isinstance(raw_steps, bool) or not isinstance(raw_steps, int):
+            raise TypeError(f"{arm}.steps must be an int, got {raw_steps!r}")
         result.append(
             SeedRecord(
                 arm=arm,
                 seed=draw,
                 lr=lr,
+                steps=raw_steps,
                 mmd_ema=_number(metrics.get("mmd_ema"), name=f"{arm}.mmd_ema"),
                 mmd_raw=_number(metrics.get("mmd_raw"), name=f"{arm}.mmd_raw"),
                 mmd_floor=_number(metrics.get("mmd_floor"), name=f"{arm}.mmd_floor"),
@@ -156,10 +170,11 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         rows.append((arm, raw))
     if not rows:
         raise SystemExit("no sample files found; run the grid first")
+    fig_height = len(rows) * 1.15
     fig, axes = plt.subplots(
         len(rows),
         SAMPLES_PER_ROW,
-        figsize=(SAMPLES_PER_ROW * 1.05, len(rows) * 1.15),
+        figsize=(SAMPLES_PER_ROW * 1.05, fig_height),
     )
     for row_index, (name, pixels) in enumerate(rows):
         for column in range(SAMPLES_PER_ROW):
@@ -169,17 +184,26 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
             axis.set_yticks([])
             if column == 0:
                 axis.set_title(name, loc="left", fontsize=8)
-    fig.suptitle("MNIST one-step sample grids", x=0.01, ha="left", fontsize=13)
+    fig.suptitle(
+        "MNIST one-step sample grids",
+        x=0.01,
+        y=1.0 - 0.12 / fig_height,
+        ha="left",
+        va="top",
+        fontsize=13,
+    )
     fig.text(
         0.01,
-        0.955,
-        "MNIST 28x28, identity pixels; 128x3 SiLU MLP; batch 256; 5 000 steps; "
-        f"Adam 1e-3; seed {SAMPLE_SEED}; raw-weight samples, 10 per arm.",
+        1.0 - 0.38 / fig_height,
+        "MNIST 28x28, identity pixels; 128x3 SiLU MLP; batch 256; "
+        f"{_steps_text(records)} steps; Adam 1e-3; seed {SAMPLE_SEED}; "
+        "raw-weight samples, 10 per arm.",
         ha="left",
+        va="top",
         fontsize=8,
         color="#555555",
     )
-    fig.tight_layout(rect=(0.0, 0.0, 1.0, 0.945))
+    fig.tight_layout(rect=(0.0, 0.0, 1.0, 1.0 - 0.62 / fig_height))
     png = OUT / "mnist_samples_grid.png"
     fig.savefig(png, dpi=300, bbox_inches="tight", facecolor="white")
     plt.close(fig)
@@ -209,7 +233,8 @@ def _plot_samples(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         "  pMF+IntermediateMultiDrift.",
         "- Values: pixels in [-1, 1], displayed with gray colormap vmin=-1, vmax=1.",
         "- Instance: `mnist` eval split; seed 0 for samples.",
-        "- Config: 128-wide 3-hidden-layer SiLU MLP; batch 256; 5 000 steps; Adam 1e-3;",
+        f"- Config: 128-wide 3-hidden-layer SiLU MLP; batch 256; {_steps_text(records)} steps; "
+        "Adam 1e-3;",
         "  identity-pixel drift features; raw-weight samples at (r=0, t=1); 2 048 eval samples/seed.",
         "- Sources: `samples_*.npz` and `records.json` in this directory (git-ignored,",
         "  regenerated from `experiments/studies/one_step/mnist_grid/run.py`).",
@@ -323,9 +348,9 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
     fig.text(
         0.01,
         0.925,
-        "MNIST 28x28, identity pixels; 128x3 SiLU MLP; batch 256; 5 000 steps; "
-        f"Adam 1e-3; seeds {seed_text}; 2 048 eval samples/seed; raw and EMA weights; "
-        "log y-axis.",
+        "MNIST 28x28, identity pixels; 128x3 SiLU MLP; batch 256; "
+        f"{_steps_text(records)} steps; Adam 1e-3; seeds {seed_text}; "
+        "2 048 eval samples/seed; raw and EMA weights; log y-axis.",
         ha="left",
         fontsize=8,
         color="#555555",
@@ -350,7 +375,7 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
         "- Instance: `mnist` train 60k / eval 10k; 2 048 target samples per seed;",
         "  real-vs-real floor from two disjoint train draws per seed.",
         "- Config: identity pixels; 128-wide 3-hidden-layer SiLU MLP; batch 256;",
-        "  5 000 steps; Adam 1e-3; raw-pixel uniform drift loss; paper-default",
+        f"  {_steps_text(records)} steps; Adam 1e-3; raw-pixel uniform drift loss; paper-default",
         f"  pMF/drift time samplers; seeds {seed_text}.",
         "- Bars: mean across seeds; error bars: population std; blue = raw weights,",
         "  orange = EMA weights; dashed black line = mean target-to-target floor.",
@@ -365,8 +390,13 @@ def _plot_metrics(records: list[SeedRecord]) -> tuple[Path, Path, Path]:
     print("\n".join(caption_lines))
     return png, csv_path, caption_path
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """EN: entry point. CN: 入口。"""
+    global OUT
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args(argv)
+    OUT = args.out
     OUT.mkdir(parents=True, exist_ok=True)
     records = _load_records()
     sample_outputs = _plot_samples(records)

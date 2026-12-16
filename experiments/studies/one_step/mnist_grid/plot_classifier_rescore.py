@@ -14,6 +14,7 @@ CN: **绘制 MNIST 分类器重新评分指标。** 读取 `classifier_rescore.j
 
 from __future__ import annotations
 
+import argparse
 import csv
 import json
 from dataclasses import dataclass
@@ -169,8 +170,13 @@ def _load() -> tuple[ClassifierSummary, list[Point]]:
     return summary, points
 
 
-def main() -> int:
+def main(argv: list[str] | None = None) -> int:
     """EN: entry point. CN: 入口。"""
+    global OUT
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--out", type=Path, default=OUT)
+    args = parser.parse_args(argv)
+    OUT = args.out
     summary, points = _load()
     present = [arm for arm in ARM_NAMES if any(point.arm == arm for point in points)]
     if not present:

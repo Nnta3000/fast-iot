@@ -38,6 +38,7 @@ from typing import Literal
 import numpy as np
 import torch
 from scipy.spatial.distance import pdist
+from torch.utils.tensorboard import SummaryWriter
 
 from experiments.records import RunLog, RunRecord
 from flow_matching.config import (
@@ -104,10 +105,17 @@ ARM_BY_NAME: dict[str, ArmSpec] = {arm.name: arm for arm in ARMS}
 
 
 class _LogHook:
-    """Forward training statistics to the study log."""
+    """Forward training statistics to the study log and TensorBoard."""
 
-    def __init__(self, log: RunLog) -> None:
+    def __init__(
+        self,
+        log: RunLog,
+        writer: SummaryWriter | None = None,
+        run_name: str = "",
+    ) -> None:
         self.log = log
+        self.writer = writer
+        self.run_name = run_name
 
     def __call__(self, stats: TrainStats) -> None:
         extra = stats.extra
@@ -117,6 +125,18 @@ class _LogHook:
             f"drift {float(extra.get('drift_loss', stats.loss)):.5e} "
             f"grad {stats.grad_norm:.3e}"
         )
+        writer = self.writer
+        if writer is not None:
+            prefix = self.run_name
+            writer.add_scalar(f"{prefix}/loss", stats.loss, stats.step)
+            writer.add_scalar(f"{prefix}/grad_norm", stats.grad_norm, stats.step)
+            writer.add_scalar(f"{prefix}/lr", stats.lr, stats.step)
+            for key in ("pmf_loss", "drift_loss", "drift_norm"):
+                if key in extra:
+                    writer.add_scalar(
+                        f"{prefix}/{key}", float(extra[key]), stats.step
+                    )
+            writer.flush()
 
 
 def _dataset():
@@ -343,8 +363,10 @@ def _run_arm(
     seed: int,
     median_scale: float,
     eval_samples: int,
+    tensorboard_writer: SummaryWriter | None = None,
 ) -> RunRecord:
     """EN: train and evaluate one arm. CN: 训练并评估一个臂。"""
+    tag = f"{arm.name.replace('+', '_')}__seed{seed}__lr{lr:g}"
     torch.manual_seed(seed)
     np.random.seed(seed)
     model_config = _model_config()
@@ -375,7 +397,7 @@ def _run_arm(
             seed=seed,
             batch_size=BATCH,
             device=str(device),
-            hooks=(_LogHook(log),),
+            hooks=(_LogHook(log, tensorboard_writer, tag),),
         )
         seconds = time.perf_counter() - started
         ema = np.asarray(trainer.sample(eval_samples, seed=seed + 7), dtype=np.float64)
@@ -424,7 +446,7 @@ def _run_arm(
             seed=seed,
             batch_size=BATCH,
             device=str(device),
-            hooks=(_LogHook(log),),
+            hooks=(_LogHook(log, tensorboard_writer, tag),),
         )
         seconds = time.perf_counter() - started
         ema = np.asarray(trainer.sample(eval_samples, seed=seed + 7), dtype=np.float64)
@@ -446,9 +468,22 @@ def _run_arm(
         eval_samples=eval_samples,
         seed=seed,
     )
+    if tensorboard_writer is not None:
+        tensorboard_writer.add_scalar(f"{tag}/eval/mmd_raw", metrics["mmd_raw"], steps)
+        tensorboard_writer.add_scalar(f"{tag}/eval/mmd_ema", metrics["mmd_ema"], steps)
+        tensorboard_writer.add_scalar(
+            f"{tag}/eval/pixel_fid_raw", metrics["pixel_fid_raw"], steps
+        )
+        tensorboard_writer.add_scalar(
+            f"{tag}/eval/pixel_fid_ema", metrics["pixel_fid_ema"], steps
+        )
+        tensorboard_writer.add_scalar(f"{tag}/eval/final_loss", metrics["final_loss"], steps)
+        tensorboard_writer.add_scalar(
+            f"{tag}/eval/train_seconds", metrics["train_seconds"], steps
+        )
+        tensorboard_writer.flush()
     if device.type == "cuda":
         torch.cuda.empty_cache()
-    tag = f"{arm.name.replace('+', '_')}__seed{seed}__lr{lr:g}"
     weights_dir = out_dir / "weights"
     weights_dir.mkdir(parents=True, exist_ok=True)
     weights_path = weights_dir / f"weights_{tag}.pt"
@@ -534,6 +569,9 @@ def main(argv: list[str] | None = None) -> int:
     out_dir: Path = args.out
     out_dir.mkdir(parents=True, exist_ok=True)
     log = RunLog(out_dir / "run.log")
+    tensorboard_dir = out_dir / "tensorboard"
+    tensorboard_dir.mkdir(parents=True, exist_ok=True)
+    tensorboard_writer = SummaryWriter(log_dir=str(tensorboard_dir))
     try:
         dataset = _dataset()
         target = np.asarray(
@@ -592,12 +630,14 @@ def main(argv: list[str] | None = None) -> int:
                 seed=args.seed,
                 median_scale=median_scale,
                 eval_samples=args.eval_samples,
+                tensorboard_writer=tensorboard_writer,
             )
             existing[_record_key(arm.name, args.seed, args.lr)] = record.to_dict()
             _save_records(out_dir, existing)
         log.line(f"saved {out_dir / 'records.json'}")
         return 0
     finally:
+        tensorboard_writer.close()
         log.close()
 
 
