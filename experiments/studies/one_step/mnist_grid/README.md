@@ -85,9 +85,10 @@ PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.res
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.mnist_grid.plot_classifier_rescore
 ```
 
-The 20k follow-up uses the same driver with `--arms Drift MeanFlowDrift IntermediateMultiDrift
-pMF+Drift --steps 20000 --out experiments/out/one_step/mnist_grid_20k`; the analysis, plotting
-and rescoring scripts accept `--out experiments/out/one_step/mnist_grid_20k`.
+The 20k follow-up uses the same driver with `--arms Drift pMF MeanFlowDrift
+IntermediateMultiDrift pMF+Drift --steps 20000 --out experiments/out/one_step/mnist_grid_20k`
+(`pMF` was added as a pure baseline after the four-arm follow-up); the analysis, plotting and
+rescoring scripts accept `--out experiments/out/one_step/mnist_grid_20k`.
 
 Repeat the first command for seeds 1 and 2 (the driver merges records by arm, seed and learning
 rate). Outputs under `experiments/out/one_step/mnist_grid/` (git-ignored): `records.json`, 24
@@ -194,10 +195,10 @@ persists.
 
 **Protocol.** Same target, models, optimizer (`Adam 1e-3`), raw-pixel uniform drift loss,
 single 256+256 drift group, time samplers, metrics and classifier checkpoint as above; only
-`--steps` changes to **20 000** and the arms are the four relevant ones:
-`Drift`, `MeanFlowDrift`, `IntermediateMultiDrift`, `pMF+Drift`; seeds 0, 1, 2. Raw and EMA
-weights are saved under `experiments/out/one_step/mnist_grid_20k/weights/` (12 files), and
-both raw/EMA sample arrays are logged. Outputs: `experiments/out/one_step/mnist_grid_20k/`
+`--steps` changes to **20 000** and the arms are `Drift`, `pMF`, `MeanFlowDrift`,
+`IntermediateMultiDrift`, `pMF+Drift`; seeds 0, 1, 2. Raw and EMA weights are saved under
+`experiments/out/one_step/mnist_grid_20k/weights/` (15 files), and both raw/EMA sample arrays
+are logged. Outputs: `experiments/out/one_step/mnist_grid_20k/`
 (`records.json`, `samples_*.npz`, `mnist_metrics.png`, `mnist_samples_grid.png`,
 `classifier_rescore.json`/`.csv`, `mnist_classifier_metrics.png` and captions/CSVs).
 
@@ -206,6 +207,7 @@ both raw/EMA sample arrays are logged. Outputs: `experiments/out/one_step/mnist_
 | arm | RBF MMD raw ↓ | pixel FID raw ↓ | RBF MMD EMA | pixel FID EMA |
 | --- | ---: | ---: | ---: | ---: |
 | Drift | **0.00223 ± 0.00032** | 30.23 ± 0.20 | **0.00214 ± 0.00010** | 30.06 ± 0.43 |
+| pMF | 0.01733 ± 0.00016 | 42.96 ± 0.76 | 0.01714 ± 0.00030 | 42.57 ± 0.57 |
 | MeanFlowDrift | 0.00272 ± 0.00040 | 30.55 ± 0.54 | 0.00223 ± 0.00039 | 29.92 ± 0.53 |
 | IntermediateMultiDrift | 0.00370 ± 0.00027 | 36.73 ± 0.30 | 0.00318 ± 0.00006 | 35.39 ± 0.18 |
 | pMF+Drift | 0.00352 ± 0.00041 | **26.21 ± 0.45** | 0.00257 ± 0.00013 | **25.70 ± 0.24** |
@@ -217,14 +219,16 @@ Floors: MMD `0.00041`, pixel FID `5.83`.
 | arm | feature Fréchet raw ↓ | class coverage | coverage ≥ 5 % | mean confidence |
 | --- | ---: | ---: | ---: | ---: |
 | Drift | **110.5 ± 7.6** | 1.00 ± 0.00 | 0.97 ± 0.05 | 0.8995 ± 0.0029 |
+| pMF | 474.1 ± 6.1 | 1.00 ± 0.00 | 0.90 ± 0.00 | 0.7344 ± 0.0084 |
 | MeanFlowDrift | 114.3 ± 8.8 | 1.00 ± 0.00 | 0.93 ± 0.05 | **0.9001 ± 0.0022** |
 | IntermediateMultiDrift | 160.4 ± 3.4 | 1.00 ± 0.00 | 0.90 ± 0.00 | 0.8840 ± 0.0062 |
 | pMF+Drift | 186.1 ± 9.0 | 1.00 ± 0.00 | 0.97 ± 0.05 | 0.8336 ± 0.0003 |
 
 Feature-Fréchet floor `4.79`; real target confidence `~0.991`, coverage `1.00`. EMA values are
-nearly the same at 20k: feature Fréchet `110.6 / 116.5 / 163.6 / 187.9` and confidence
-`0.9049 / 0.9037 / 0.8860 / 0.8355` for Drift / MeanFlowDrift / IntermediateMultiDrift /
-pMF+Drift (all coverage `1.00`); EMA no longer hurts Drift at this longer budget.
+nearly the same at 20k: feature Fréchet `110.6 / 477.5 / 116.5 / 163.6 / 187.9` and confidence
+`0.9049 / 0.7366 / 0.9037 / 0.8860 / 0.8355` for Drift / pMF / MeanFlowDrift /
+IntermediateMultiDrift / pMF+Drift (all coverage `1.00`); EMA no longer hurts Drift at this
+longer budget.
 
 ### What persisted
 
@@ -238,13 +242,19 @@ pMF+Drift (all coverage `1.00`); EMA no longer hurts Drift at this longer budget
    (`35.39` vs `29.92–30.06` EMA), classifier feature Fréchet (`160.4` vs `110.5–114.3` raw)
    and confidence (`0.8840` vs `0.90`). Its 5k advantage over corner drift was a short-budget
    effect and should not be acted on as a general claim.
-3. **`pMF+Drift` keeps the best pixel FID, but not the best overall ranking.** Its pixel FID
+3. **Pure `pMF` lags every drift arm at 20k.** pMF has the worst pixel MMD (`0.01714` EMA
+   vs `0.00214–0.00318`), the worst pixel FID (`42.57` EMA vs `25.70–36.73`), the worst
+   classifier feature Fréchet (`474.1` raw vs `110.5–186.1`) and the lowest confidence
+   (`0.7344` vs `0.8336–0.9001`). Adding drift to pMF (`pMF+Drift`) improves pixel FID to
+   `25.70` and classifier feature FID to `186.1`, but pure drift (`Drift`/`MeanFlowDrift`)
+   remains substantially better on classifier metrics and pixel MMD.
+4. **`pMF+Drift` keeps the best pixel FID, but not the best overall ranking.** Its pixel FID
    advantage persists (`25.70` EMA / `26.21` raw vs ~30 for corner drift), but at 20k it has
    worse pixel MMD than corner drift (`0.00257` vs `0.00214` EMA) and worse classifier feature
    Fréchet (`186.1` vs `110.5` raw) and confidence (`0.8336` vs `0.90`). The metric ranking is
    therefore genuinely mixed: pixel FID favors `pMF+Drift`; pixel MMD, classifier-feature FID
    and confidence favor `Drift`/`MeanFlowDrift`.
-4. **Actionable takeaway.** The robust, actionable result is the loss-scale/parity fix:
+5. **Actionable takeaway.** The robust, actionable result is the loss-scale/parity fix:
    use `Drift` or `MeanFlowDrift` (corner drift on the shared two-time network) as the
    strongest pure arm at longer budgets. Do not claim `IntermediateMultiDrift` beats corner
    drift; its earlier 5k edge did not survive. `pMF+Drift` remains a candidate if pixel FID is
