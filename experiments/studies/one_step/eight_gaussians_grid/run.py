@@ -28,6 +28,7 @@ CN: **8-Gaussians 完整网格：drift、IntermediateDrift、IntermediateMultiDr
 
 from __future__ import annotations
 
+import json
 import math
 import time
 from dataclasses import asdict, dataclass
@@ -69,6 +70,7 @@ PROJECTIONS: int = 256
 DRIFT_BATCH: int = 256
 DRIFT_GROUP: int = 128
 DRIFT_POSITIVES: int = 128
+SNAPSHOT_STEPS: tuple[int, ...] = (0, 1_000, 2_500, 5_000)
 
 DriftMode = Literal["corner", "IntermediateDrift", "IntermediateMultiDrift"]
 
@@ -109,6 +111,39 @@ class _LogHook:
             f"drift {float(extra.get('drift_loss', stats.loss)):.5e} "
             f"grad {stats.grad_norm:.3e}"
         )
+
+
+class _SnapshotHook:
+    """Capture one-step EMA samples at selected training steps."""
+
+    def __init__(
+        self,
+        trainer: DriftTrainer | MeanFlowTrainer,
+        *,
+        steps: tuple[int, ...],
+        n: int,
+        seed: int,
+    ) -> None:
+        self.trainer = trainer
+        self.step_set = frozenset(steps)
+        self.n = n
+        self.seed = seed
+        self.steps: list[int] = []
+        self.samples: list[np.ndarray] = []
+
+    def capture(self, step: int) -> None:
+        """EN: sample and store one snapshot. CN: 采样并保存一个快照。"""
+        value = int(step)
+        if value in self.steps:
+            return
+        self.steps.append(value)
+        self.samples.append(
+            np.asarray(self.trainer.sample(self.n, seed=self.seed), dtype=np.float32)
+        )
+
+    def __call__(self, stats: TrainStats) -> None:
+        if int(stats.step) in self.step_set:
+            self.capture(int(stats.step))
 
 
 def _model_config() -> ModelConfig:
@@ -263,8 +298,9 @@ def _run_arm(
     floor_a: np.ndarray,
     floor_b: np.ndarray,
     log: RunLog,
-) -> RunRecord:
-    """EN: train and evaluate one arm. CN: 训练并评估一个臂。"""
+) -> tuple[RunRecord, dict[str, object]]:
+    """EN: train and evaluate one arm, returning its record and evolution data.
+    CN: 训练并评估一个臂，返回记录与演化数据。"""
     torch.manual_seed(SEED)
     np.random.seed(SEED)
     model_config = _model_config()
@@ -281,6 +317,10 @@ def _run_arm(
             field_config=_field_config(),
         )
         trainer = DriftTrainer(model, config, device="cpu")
+        snapshots = _SnapshotHook(
+            trainer, steps=SNAPSHOT_STEPS, n=EVAL_SAMPLES, seed=SEED + 7
+        )
+        snapshots.capture(0)
         started = time.perf_counter()
         result = trainer.fit(
             dataset,
@@ -289,7 +329,7 @@ def _run_arm(
             seed=SEED,
             batch_size=BATCH,
             device="cpu",
-            hooks=(_LogHook(log),),
+            hooks=(_LogHook(log), snapshots),
         )
         seconds = time.perf_counter() - started
         ema = np.asarray(trainer.sample(EVAL_SAMPLES, seed=SEED + 7), dtype=np.float64)
@@ -327,6 +367,10 @@ def _run_arm(
             drift=drift_config,
         )
         trainer = MeanFlowTrainer(model, config, device="cpu")
+        snapshots = _SnapshotHook(
+            trainer, steps=SNAPSHOT_STEPS, n=EVAL_SAMPLES, seed=SEED + 7
+        )
+        snapshots.capture(0)
         started = time.perf_counter()
         result = trainer.fit(
             dataset,
@@ -335,7 +379,7 @@ def _run_arm(
             seed=SEED,
             batch_size=BATCH,
             device="cpu",
-            hooks=(_LogHook(log),),
+            hooks=(_LogHook(log), snapshots),
         )
         seconds = time.perf_counter() - started
         ema = np.asarray(trainer.sample(EVAL_SAMPLES, seed=SEED + 7), dtype=np.float64)
@@ -353,6 +397,49 @@ def _run_arm(
         floor_b=floor_b,
         seconds=seconds,
     )
+    snapshot_energy = EnergyDistance()
+    snapshot_sliced = SlicedW2(projections=PROJECTIONS, seed=SEED + 7)
+    snapshot_rows: list[dict[str, float]] = []
+    for step, sample in zip(snapshots.steps, snapshots.samples, strict=True):
+        if np.isfinite(sample).all():
+            snapshot_rows.append(
+                {
+                    "step": float(step),
+                    "energy_ema": float(snapshot_energy(sample.astype(np.float64), target)),
+                    "sliced_w2_ema": float(
+                        snapshot_sliced(sample.astype(np.float64), target)
+                    ),
+                }
+            )
+        else:
+            snapshot_rows.append(
+                {
+                    "step": float(step),
+                    "energy_ema": math.nan,
+                    "sliced_w2_ema": math.nan,
+                }
+            )
+    loss_history = [
+        {
+            "step": float(stats.step),
+            "loss": float(stats.loss),
+            "pmf_loss": float(stats.extra.get("pmf_loss", 0.0)),
+            "drift_loss": float(stats.extra.get("drift_loss", stats.loss)),
+        }
+        for stats in result.history
+    ]
+    evolution = {
+        "loss": loss_history,
+        "sample": snapshot_rows,
+        "energy_floor": float(snapshot_energy(floor_a, floor_b)),
+        "sliced_w2_floor": float(snapshot_sliced(floor_a, floor_b)),
+    }
+    np.savez(
+        OUT / f"snapshots_{arm.name.replace('+', '_')}.npz",
+        steps=np.asarray(snapshots.steps, dtype=np.int64),
+        samples=np.stack(snapshots.samples).astype(np.float32),
+        target=target.astype(np.float32),
+    )
     np.savez(
         OUT / f"samples_{arm.name.replace('+', '_')}.npz",
         target=target.astype(np.float32),
@@ -366,7 +453,7 @@ def _run_arm(
         f"{metrics['sliced_w2_ema']:.5f} (floor {metrics['sliced_w2_floor']:.5f}), "
         f"final {metrics['final_loss']:.4e}, finite={finite}, {seconds:.1f}s"
     )
-    return RunRecord(
+    record = RunRecord(
         study="one_step_eight_gaussians_grid",
         geometry=TARGET,
         arm=arm.name,
@@ -388,6 +475,7 @@ def _run_arm(
         excluded=not finite,
         status="ok" if finite else "diverged",
     )
+    return record, evolution
 
 
 def main() -> int:
@@ -426,8 +514,10 @@ def main() -> int:
             ),
             dtype=np.float64,
         )
-        records = [
-            _run_arm(
+        records: list[RunRecord] = []
+        evolution: dict[str, object] = {}
+        for arm in ARMS:
+            record, arm_evolution = _run_arm(
                 arm,
                 dataset=dataset,
                 target=target,
@@ -435,8 +525,20 @@ def main() -> int:
                 floor_b=floor_b,
                 log=log,
             )
-            for arm in ARMS
-        ]
+            records.append(record)
+            evolution[arm.name] = arm_evolution
+        (OUT / "evolution.json").write_text(
+            json.dumps(
+                {
+                    "target": TARGET,
+                    "snapshot_steps": list(SNAPSHOT_STEPS),
+                    "arms": evolution,
+                },
+                indent=2,
+            )
+            + "\n",
+            encoding="utf-8",
+        )
         write_records(
             OUT / "records.json",
             records,

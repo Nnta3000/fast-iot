@@ -33,10 +33,24 @@ isolate the drift pair mode.
 ```bash
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.eight_gaussians_grid.run
 PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.eight_gaussians_grid.analyse
+PYTHONPATH=.:src .venv/bin/python -m experiments.studies.one_step.eight_gaussians_grid.plot_evolution
 ```
 
 Outputs are under `experiments/out/one_step/eight_gaussians_grid/` (git-ignored):
-`records.json`, `samples_{arm}.npz`, `run.log`, the PNG, CSV and caption.
+`records.json`, `samples_{arm}.npz`, `snapshots_{arm}.npz`, `evolution.json`, `run.log`,
+the PNG, CSV and caption.
+
+## Evolution
+
+The grid run logs the loss every 250 steps and saves EMA snapshots at steps 0, 1 000, 2 500 and
+5 000. `plot_evolution` writes:
+
+- `eight_gaussians_grid_evolution.png`: total loss, energy distance and sliced W2 versus step,
+  all log scale, with the target-to-target floors as dashed lines;
+- `eight_gaussians_grid_evolution.csv`: long-format plotted points (`arm, metric, step, value`);
+- `eight_gaussians_grid_evolution_caption.md`.
+
+The final values above reproduce the previous grid run exactly.
 
 ## Results
 
