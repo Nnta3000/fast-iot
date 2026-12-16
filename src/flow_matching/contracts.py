@@ -24,6 +24,7 @@ DATASET_KINDS = frozenset(
         "gaussian_mixture",
         "swiss_roll",
         "cifar10",
+        "mnist",
     }
 )
 DatasetKind = str
@@ -60,8 +61,10 @@ class DatasetSpec:
             raise ValueError(f"noise must be >= 0, got {self.noise}")
         if self.modes < 1:
             raise ValueError(f"modes must be >= 1, got {self.modes}")
-        if self.kind == "cifar10" and self.root is None:
-            raise ValueError("cifar10 requires an explicit root (the dataset is never downloaded implicitly)")
+        if self.kind in ("cifar10", "mnist") and self.root is None:
+            raise ValueError(
+                f"{self.kind} requires an explicit root (the dataset is never downloaded implicitly)"
+            )
 
 
 @runtime_checkable

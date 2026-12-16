@@ -33,7 +33,7 @@ reproduces the old numbers on a fixed seed.
 
 - No change to `src/iot/**`, `src/hello_ot/**`, or the inverse-OT solver.
 - No claim that flow-matching results say anything about inverse OT.
-- No hidden downloads: CIFAR-10 requires an explicit root.
+- No hidden downloads: CIFAR-10 and MNIST require an explicit root.
 - No silent fallback from a differentiable plan to a stop-grad plan (or the reverse).
 - No refactor of the existing studies in the first pass; migration is incremental and parity-gated.
 
@@ -44,13 +44,13 @@ reproduces the old numbers on a fixed seed.
 ```
 contracts.py          protocols and small dataclasses; no algorithms
 time_sampling.py      shared (r,t) sampler: uniform/logit-normal, sorted, diagonal cap
-data/                 DatasetSpec → Dataset; toys and CIFAR-10
+data/                 DatasetSpec → Dataset; toys, CIFAR-10, MNIST
 models/               VelocityMLP, DiT; MeanFlowMLP; no training
 couplings/            independent, fixed-random, W2 pool/global, MAC, teacher/reflow
 trainers/flow_matching/ CFM, weighted CFM (mac_topk), learned-cost
 trainers/drift/       one-step kernel drifting (field, features, trainer)
 trainers/mean_flow/   one-step MeanFlow (JVP + optional two-time drift)
-metrics/              sliced W2, energy, exact W2, straightness, FID
+metrics/              sliced W2, energy, exact W2, straightness, FID, pixel MMD/FID
 logging/              run directory, JSONL, optional TensorBoard
 config.py             component configs and ExperimentConfig
 experiment.py         composition root: build, run, checkpoint, record
@@ -121,9 +121,12 @@ Rules:
   seeded column-orthonormal matrix (`dim=2` is the identity). The projection preserves pairwise
   distances, so the intrinsic geometry is unchanged.
 - `CIFAR10Dataset(spec)` reads an existing root; no implicit download. It exposes the same
-  `sample` API and returns `Float[np.ndarray, "n d"]` in `[0, 1]` or the documented range.
+  `sample` API and returns `Float[np.ndarray, "n d"]` in `[0, 1]`.
+- `MNISTDataset(spec)` reads an existing torchvision-style root; no implicit download. It
+  returns flattened `(n, 784)` float32 rows in `[-1, 1]` and checks the raw IDX files at
+  construction.
 - `build_dataset(spec)` is a registry; unknown kinds raise `ValueError` naming the known kinds.
-- Tests: determinism, shapes, ranges, mode counts, CIFAR root error.
+- Tests: determinism, shapes, ranges, mode counts, CIFAR/MNIST root errors, tiny IDX load.
 
 ### 4.2 `models/`
 
@@ -209,11 +212,12 @@ Rules:
 
 ### 4.5 `metrics/`
 
-- `SlicedW2(projections, seed)`, `EnergyDistance`, `ExactW2` (POT), `Straightness`, `FID`.
+- `SlicedW2(projections, seed)`, `EnergyDistance`, `ExactW2` (POT), `Straightness`, `FID`,
+  `RBFMMD` (biased identity-pixel RBF MMD), `PixelFID` (identity-pixel Gaussian Fréchet).
 - Metrics receive arrays; `Straightness` is a model diagnostic and may take `(model, sampler)`
   explicitly — document the deviation.
 - Tests: identical samples → 0, shifted samples → positive, seed determinism, FID unavailable
-  raises a clear error.
+  raises a clear error, pixel MMD/FID identity and mismatch checks.
 
 ### 4.6 `logging/` and `experiment.py`
 

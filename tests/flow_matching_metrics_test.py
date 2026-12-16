@@ -24,6 +24,8 @@ from flow_matching.metrics import (
     ExactW2,
     FeatureStatistics,
     FrechetDistance,
+    PixelFID,
+    RBFMMD,
     SlicedW2,
     Straightness,
     build_metric,
@@ -263,3 +265,35 @@ def test_build_metrics_rejects_duplicate_names() -> None:
     CN: 同名臂会在记录中冲突，因此注册表拒绝。"""
     with pytest.raises(ValueError, match="unique"):
         build_metrics((MetricConfig(kind="energy"), MetricConfig(kind="energy")))
+
+
+def test_pixel_mmd_is_zero_for_identical_samples_and_deterministic() -> None:
+    """EN: pixel RBF MMD is zero for identical samples and deterministic with its seed.
+    CN: 像素 RBF MMD 对相同样本为零，并在固定 seed 下确定。"""
+    samples = _gaussian(64, seed=0, dim=8)
+    shifted = _gaussian(64, seed=1, dim=8, shift=2.0)
+    metric = RBFMMD(max_samples=32, seed=3)
+    assert metric(samples, samples.copy()) == pytest.approx(0.0, abs=1e-10)
+    first = metric(samples, shifted)
+    second = metric(samples, shifted)
+    assert first == pytest.approx(second)
+    assert first > 0.0
+
+
+def test_pixel_fid_is_zero_for_identical_samples_and_positive_for_shift() -> None:
+    """EN: identity-pixel FID is zero for identical samples and positive for a shift.
+    CN: 恒等像素 FID 对相同样本为零，对平移为正。"""
+    samples = _gaussian(64, seed=4, dim=8)
+    shifted = samples + 2.0
+    metric = PixelFID(max_samples=32)
+    assert metric(samples, samples.copy()) == pytest.approx(0.0, abs=1e-8)
+    assert metric(samples, shifted) > 0.0
+
+
+def test_pixel_metrics_reject_mismatched_dimensions() -> None:
+    """EN: identity-pixel metrics share the sample-pair dimension validation.
+    CN: 恒等像素指标共享样本对维度校验。"""
+    with pytest.raises(ValueError, match="dimensions"):
+        RBFMMD(max_samples=8)(np.zeros((4, 2)), np.zeros((4, 3)))
+    with pytest.raises(ValueError, match="dimensions"):
+        PixelFID(max_samples=8)(np.zeros((4, 2)), np.zeros((4, 3)))

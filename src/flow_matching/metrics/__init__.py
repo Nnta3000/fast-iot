@@ -13,6 +13,7 @@ from typing import TypeAlias
 from ..config import MetricConfig
 from ..contracts import Metric
 from .fid import FID, FeatureStatistics, FrechetDistance, frechet_distance
+from .pixel import PixelFID, RBFMMD
 from .straightness import Straightness
 from .w2 import EXACT_W2_MAX_POINTS, EnergyDistance, ExactW2, SlicedW2
 
@@ -29,6 +30,8 @@ __all__ = [
     "FeatureStatistics",
     "FrechetDistance",
     "MetricLike",
+    "PixelFID",
+    "RBFMMD",
     "SlicedW2",
     "Straightness",
     "build_metric",

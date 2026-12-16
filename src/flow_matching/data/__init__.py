@@ -1,13 +1,15 @@
 """Datasets for flow-matching experiments.
 
-EN: `ToyDataset` covers five synthetic targets and `CIFAR10Dataset` reads an explicit local
-CIFAR-10 root. `build_dataset` is the registry the experiment layer calls: the arm's
-`contracts.DatasetSpec` selects the implementation by `kind`, and an unknown kind raises a
-`ValueError` that lists every known kind. Both classes satisfy `contracts.Dataset`.
+EN: `ToyDataset` covers five synthetic targets, `CIFAR10Dataset` reads an explicit local
+CIFAR-10 root, and `MNISTDataset` reads an explicit local MNIST root. `build_dataset` is the
+registry the experiment layer calls: the arm's `contracts.DatasetSpec` selects the implementation
+by `kind`, and an unknown kind raises a `ValueError` that lists every known kind. All classes
+satisfy `contracts.Dataset`.
 
-CN: `ToyDataset` 覆盖五个合成目标，`CIFAR10Dataset` 读取显式的本地 CIFAR-10 根目录。
-    `build_dataset` 是实验层调用的注册表：臂的 `contracts.DatasetSpec` 用 `kind` 选择实现，
-    未知 kind 抛出列出所有已知 kind 的 `ValueError`。两个类都满足 `contracts.Dataset`。
+CN: `ToyDataset` 覆盖五个合成目标，`CIFAR10Dataset` 读取显式的本地 CIFAR-10 根目录，
+    `MNISTDataset` 读取显式的本地 MNIST 根目录。`build_dataset` 是实验层调用的注册表：臂的
+    `contracts.DatasetSpec` 用 `kind` 选择实现，未知 kind 抛出列出所有已知 kind 的
+    `ValueError`。所有类都满足 `contracts.Dataset`。
 """
 
 from __future__ import annotations
@@ -16,10 +18,12 @@ from collections.abc import Callable
 
 from ..contracts import Dataset, DatasetSpec
 from .cifar import CIFAR10Dataset
+from .mnist import MNISTDataset
 from .toys import ToyDataset
 
 __all__ = [
     "CIFAR10Dataset",
+    "MNISTDataset",
     "Dataset",
     "DatasetSpec",
     "ToyDataset",
@@ -35,6 +39,7 @@ _REGISTRY: dict[str, DatasetFactory] = {
     "gaussian_mixture": ToyDataset,
     "swiss_roll": ToyDataset,
     "cifar10": CIFAR10Dataset,
+    "mnist": MNISTDataset,
 }
 
 

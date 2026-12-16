@@ -12,6 +12,7 @@ CN: 覆盖内置玩具目标（形状、dtype、有限性、确定性、split �
 
 from __future__ import annotations
 
+import struct
 from pathlib import Path
 from typing import cast
 
@@ -19,7 +20,7 @@ import numpy as np
 import pytest
 
 from flow_matching.contracts import DatasetKind, DatasetSpec, Split
-from flow_matching.data import CIFAR10Dataset, ToyDataset, build_dataset
+from flow_matching.data import CIFAR10Dataset, MNISTDataset, ToyDataset, build_dataset
 from flow_matching.data.toys import TOY_KINDS, mode_centres
 
 _SHAPE_CASES: tuple[tuple[DatasetKind, int], ...] = (
@@ -226,7 +227,7 @@ def test_build_dataset_lists_known_kinds_for_an_unknown_kind() -> None:
         DatasetSpec(kind=cast(DatasetKind, "not_a_dataset"))
 
     message = str(error.value)
-    for kind in (*TOY_KINDS, "cifar10"):
+    for kind in (*TOY_KINDS, "cifar10", "mnist"):
         assert kind in message
 
 
@@ -269,4 +270,99 @@ def test_build_dataset_dispatches_cifar_to_its_validator(tmp_path: Path) -> None
     """`build_dataset` routes cifar10 to `CIFAR10Dataset` (which then rejects the empty root)."""
     spec = DatasetSpec(kind="cifar10", dim=3072, root=str(tmp_path))
     with pytest.raises(FileNotFoundError, match="cifar-10-batches-py"):
+        build_dataset(spec)
+
+
+def _write_idx_images(path: Path, images: np.ndarray) -> None:
+    """EN: write a tiny uncompressed MNIST image IDX file. CN: 写一个极小的未压缩 MNIST 图像 IDX 文件。"""
+    array = np.asarray(images, dtype=np.uint8)
+    header = struct.pack(">IIII", 2051, array.shape[0], array.shape[1], array.shape[2])
+    path.write_bytes(header + array.tobytes())
+
+
+def _write_idx_labels(path: Path, labels: np.ndarray) -> None:
+    """EN: write a tiny uncompressed MNIST label IDX file. CN: 写一个极小的未压缩 MNIST 标签 IDX 文件。"""
+    array = np.asarray(labels, dtype=np.uint8)
+    header = struct.pack(">II", 2049, array.shape[0])
+    path.write_bytes(header + array.tobytes())
+
+
+def _write_fake_mnist(root: Path) -> None:
+    """EN: create four tiny 28x28 images per split for loader tests. CN: 为加载器测试创建每个 split 的四张 28x28 图像。"""
+    raw = root / "MNIST" / "raw"
+    raw.mkdir(parents=True)
+    train_images = np.zeros((4, 28, 28), dtype=np.uint8)
+    train_images[0, 0, 0] = 0
+    train_images[1, 0, 0] = 255
+    train_images[2, 0, 0] = 128
+    train_images[3, 0, 0] = 64
+    test_images = train_images.copy()
+    test_images[0, 0, 0] = 32
+    _write_idx_images(raw / "train-images-idx3-ubyte", train_images)
+    _write_idx_labels(raw / "train-labels-idx1-ubyte", np.arange(4, dtype=np.uint8))
+    _write_idx_images(raw / "t10k-images-idx3-ubyte", test_images)
+    _write_idx_labels(raw / "t10k-labels-idx1-ubyte", np.arange(4, 8, dtype=np.uint8))
+
+
+def test_mnist_spec_requires_an_explicit_root() -> None:
+    """EN: the contract rejects an MNIST spec without a root. CN: 契约拒绝没有 root 的 MNIST spec。"""
+    with pytest.raises(ValueError, match="root"):
+        DatasetSpec(kind="mnist", dim=784)
+
+
+def test_mnist_missing_root_raises_a_clear_error(tmp_path: Path) -> None:
+    """EN: a nonexistent root fails early. CN: 不存在的根目录尽早失败。"""
+    spec = DatasetSpec(kind="mnist", dim=784, root=str(tmp_path / "missing"))
+    with pytest.raises(FileNotFoundError, match="does not exist"):
+        MNISTDataset(spec)
+
+
+def test_mnist_root_without_raw_folder_raises(tmp_path: Path) -> None:
+    """EN: an existing root without `MNIST/raw/` fails early. CN: 缺少 `MNIST/raw/` 的根目录尽早失败。"""
+    spec = DatasetSpec(kind="mnist", dim=784, root=str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="MNIST/raw"):
+        MNISTDataset(spec)
+
+
+def test_mnist_root_with_missing_files_raises(tmp_path: Path) -> None:
+    """EN: an incomplete raw folder names the missing IDX file. CN: 不完整的 raw 目录报告缺失的 IDX 文件。"""
+    (tmp_path / "MNIST" / "raw").mkdir(parents=True)
+    spec = DatasetSpec(kind="mnist", dim=784, root=str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="train-images-idx3-ubyte"):
+        MNISTDataset(spec)
+
+
+def test_mnist_requires_dim_784(tmp_path: Path) -> None:
+    """EN: flattened MNIST has 784 coordinates; another dim is a config error. CN: 展平 MNIST 为 784 维，其它 dim 是配置错误。"""
+    spec = DatasetSpec(kind="mnist", dim=2, root=str(tmp_path))
+    with pytest.raises(ValueError, match="784"):
+        MNISTDataset(spec)
+
+
+def test_mnist_loads_raw_files_and_normalizes_pixels(tmp_path: Path) -> None:
+    """EN: the loader reads raw IDX files, flattens, normalizes to [-1,1], and is deterministic.
+    CN: 加载器读取原始 IDX、展平、归一化到 [-1,1]，并且可复现。"""
+    _write_fake_mnist(tmp_path)
+    dataset = MNISTDataset(DatasetSpec(kind="mnist", dim=784, root=str(tmp_path)))
+    first = dataset.sample(4, split="train", rng=np.random.default_rng(0))
+    second = dataset.sample(4, split="train", rng=np.random.default_rng(0))
+    assert first.shape == (4, 784)
+    assert first.dtype == np.float32
+    np.testing.assert_array_equal(first, second)
+    assert float(first.min()) >= -1.0
+    assert float(first.max()) <= 1.0
+    expected_values = (
+        np.asarray([0, 255, 128, 64], dtype=np.float32) / np.float32(127.5)
+        - np.float32(1.0)
+    )
+    np.testing.assert_allclose(np.sort(first[:, 0]), np.sort(expected_values), atol=1e-6)
+    evaluation = dataset.sample(4, split="eval", rng=np.random.default_rng(0))
+    assert evaluation.shape == (4, 784)
+    assert not np.array_equal(first, evaluation)
+
+
+def test_build_dataset_dispatches_mnist_to_its_validator(tmp_path: Path) -> None:
+    """EN: `build_dataset` routes mnist to `MNISTDataset`. CN: `build_dataset` 将 mnist 路由到 `MNISTDataset`。"""
+    spec = DatasetSpec(kind="mnist", dim=784, root=str(tmp_path))
+    with pytest.raises(FileNotFoundError, match="MNIST/raw"):
         build_dataset(spec)
